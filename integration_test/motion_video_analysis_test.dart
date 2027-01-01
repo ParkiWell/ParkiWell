@@ -55,15 +55,10 @@ void main() {
       clock.stop();
 
       final ExerciseSpec spec = exerciseSpecById(clip);
-      final List<PoseFrame> frames = video.framesFor(spec);
+      final List<PoseFrame> frames = video.frames;
       final int usable = frames.where((f) => f.landmarks != null).length;
       final MotionAnalysisResult result = await const MotionCoachAnalyzer()
-          .analyze(
-            frames: frames,
-            width: video.width,
-            height: video.height,
-            template: await library.templateFor(clip),
-          );
+          .analyze(frames: frames, template: await library.templateFor(clip));
       final double seconds = video.duration.inMilliseconds / 1000;
       debugPrint(
         'VIDEO $clip: ${video.samples.length} frames, '
@@ -75,7 +70,8 @@ void main() {
         '${(clock.elapsedMilliseconds / 1000 / seconds).toStringAsFixed(2)} '
         's per video second, '
         'problem ${video.framingProblemFor(spec)?.name}, '
-        'engine ${result.repCount} reps ${result.sessionConfidence} '
+        'engine ${result.comparison.countedRepetitions} reps '
+        '${result.comparison.confidence.name} '
         '${result.reasonCodes}',
       );
 
@@ -133,7 +129,13 @@ void main() {
       final List<MotionPoseLandmark> world = detection.worldLandmarks!;
       expect(world[12].x, lessThan(world[11].x));
       expect(world[28].x, lessThan(world[24].x - 0.1));
-      expect(assessFraming(detection), MotionFramingStatus.ready);
+      expect(
+        assessFraming(
+          detection,
+          exerciseSpecById('standing_side_leg_raise'),
+        ).isReady,
+        isTrue,
+      );
     },
     skip: !native,
   );
@@ -222,7 +224,7 @@ void main() {
           '${clock.elapsed.inSeconds} s',
         );
         expect(video.trimmed, isTrue);
-        expect(video.duration, MotionVideoAnalyzer.maximumDuration);
+        expect(video.duration, MotionVideoSource.other.longest);
         expect(video.sourceDuration.inSeconds, 217);
         expect(
           video.samples.last.detection.timestampMs,

@@ -104,7 +104,6 @@ class CloudBackendService {
   bool _initialized = false;
   bool _enabled = false;
   String? _cloudUserId;
-  String? _lastInitializationError;
   AuthFailure? _lastAuthFailure;
   Completer<CloudAuthProfile?>? _pendingGoogleSignIn;
 
@@ -165,7 +164,6 @@ class CloudBackendService {
     _accountLink.value = null;
     _cloudUserId = profile.userId;
     _enabled = true;
-    _lastInitializationError = null;
   }
 
   /// Stops using the account without ending the session, which belongs to a
@@ -209,7 +207,6 @@ class CloudBackendService {
       _cloudUserId != null &&
       _client?.auth.currentSession?.user.id == _cloudUserId;
   String? get cloudUserId => _cloudUserId;
-  String? get lastInitializationError => _lastInitializationError;
 
   /// Why the last account request gave no result. Null after a success, and
   /// after a sign-in that the person canceled.
@@ -219,19 +216,6 @@ class CloudBackendService {
   void _noteAuthFailure(Object error) {
     final failure = AuthFailure.of(error);
     _lastAuthFailure = failure == AuthFailure.canceled ? null : failure;
-  }
-
-  String get statusDescription {
-    if (!isConfigured) {
-      return 'Cloud backend not configured';
-    }
-    if (isEnabled) {
-      return 'Secure cloud sync connected';
-    }
-    if (_lastInitializationError != null) {
-      return 'Cloud unavailable';
-    }
-    return 'Connecting...';
   }
 
   bool _isTransientError(Object error) {
@@ -316,7 +300,6 @@ class CloudBackendService {
     _initialized = true;
 
     if (!isConfigured) {
-      _lastInitializationError = 'Cloud backend not configured.';
       _logger.warning('Cloud backend is required but not configured.');
       return;
     }
@@ -357,7 +340,6 @@ class CloudBackendService {
       _logger.info('Cloud backend initialized with Supabase.');
     } catch (e, stackTrace) {
       _enabled = false;
-      _lastInitializationError = e.toString();
       _logger.error('Failed to initialize cloud backend', e, stackTrace);
     }
   }
@@ -368,7 +350,6 @@ class CloudBackendService {
   /// this never creates one. Feature flags are readable without a session.
   Future<void> _restoreAccountSession({bool keepSession = true}) async {
     _cloudUserId = null;
-    _lastInitializationError = null;
     final session = _client?.auth.currentSession;
     if (session == null) return;
     if (!keepSession || session.user.isAnonymous) {
@@ -429,8 +410,6 @@ class CloudBackendService {
     _lastAuthFailure = null;
     if (!isConfigured) {
       _lastAuthFailure = AuthFailure.notConfigured;
-      _lastInitializationError =
-          'Cloud backend is not configured for Google sign-in.';
       return null;
     }
 
@@ -450,7 +429,6 @@ class CloudBackendService {
         final profile = _profileFromUser(existingUser);
         _cloudUserId = profile.userId;
         _enabled = true;
-        _lastInitializationError = null;
         return profile;
       }
 
@@ -481,7 +459,6 @@ class CloudBackendService {
       // the error of an earlier attempt. It arrives before this timer fires.
       await Future<void>.delayed(Duration.zero);
       replayed = true;
-      _lastInitializationError = null;
       _pendingGoogleSignIn = completer;
 
       final CloudAuthProfile? profile;
@@ -523,13 +500,11 @@ class CloudBackendService {
       if (profile != null) {
         _cloudUserId = profile.userId;
         _enabled = true;
-        _lastInitializationError = null;
       }
 
       return profile;
     } catch (e, stackTrace) {
       _noteAuthFailure(e);
-      _lastInitializationError = e.toString();
       _logger.error('Google sign-in failed', e, stackTrace);
       return null;
     } finally {
@@ -575,8 +550,6 @@ class CloudBackendService {
     _lastAuthFailure = null;
     if (!isConfigured) {
       _lastAuthFailure = AuthFailure.notConfigured;
-      _lastInitializationError =
-          'Cloud backend is not configured for Apple sign-in.';
       return null;
     }
 
@@ -639,18 +612,15 @@ class CloudBackendService {
 
       _cloudUserId = profile.userId;
       _enabled = true;
-      _lastInitializationError = null;
       return profile;
     } on SignInWithAppleAuthorizationException catch (e) {
       // The user closing the sheet is not an error.
       if (e.code == AuthorizationErrorCode.canceled) return null;
       _lastAuthFailure = AuthFailure.unknown;
-      _lastInitializationError = e.toString();
       _logger.error('Apple sign-in failed', e, StackTrace.current);
       return null;
     } catch (e, stackTrace) {
       _noteAuthFailure(e);
-      _lastInitializationError = e.toString();
       _logger.error('Apple sign-in failed', e, stackTrace);
       return null;
     } finally {
@@ -665,8 +635,6 @@ class CloudBackendService {
     _lastAuthFailure = null;
     if (!isConfigured) {
       _lastAuthFailure = AuthFailure.notConfigured;
-      _lastInitializationError =
-          'Cloud backend is not configured for email sign-up.';
       return null;
     }
     if (_client == null) {
@@ -691,8 +659,6 @@ class CloudBackendService {
         _cloudUserId = null;
         _enabled = false;
         _lastAuthFailure = AuthFailure.emailNotVerified;
-        _lastInitializationError =
-            'Check your email for a verification link, then sign in to finish setting up your account.';
         return null;
       }
 
@@ -700,11 +666,9 @@ class CloudBackendService {
       final profile = _profileFromUser(user);
       _cloudUserId = profile.userId;
       _enabled = true;
-      _lastInitializationError = null;
       return profile;
     } catch (e, stackTrace) {
       _noteAuthFailure(e);
-      _lastInitializationError = e.toString();
       _logger.error('Email sign-up failed', e, stackTrace);
       return null;
     } finally {
@@ -719,8 +683,6 @@ class CloudBackendService {
     _lastAuthFailure = null;
     if (!isConfigured) {
       _lastAuthFailure = AuthFailure.notConfigured;
-      _lastInitializationError =
-          'Cloud backend is not configured for email sign-in.';
       return null;
     }
     if (_client == null) {
@@ -743,18 +705,14 @@ class CloudBackendService {
         _cloudUserId = null;
         _enabled = false;
         _lastAuthFailure = AuthFailure.unknown;
-        _lastInitializationError =
-            'Sign in completed, but no authenticated session was available.';
         return null;
       }
       final profile = _profileFromUser(user);
       _cloudUserId = profile.userId;
       _enabled = true;
-      _lastInitializationError = null;
       return profile;
     } catch (e, stackTrace) {
       _noteAuthFailure(e);
-      _lastInitializationError = e.toString();
       _logger.error('Email sign-in failed', e, stackTrace);
       return null;
     } finally {
@@ -830,8 +788,6 @@ class CloudBackendService {
     _lastAuthFailure = null;
     if (!isConfigured) {
       _lastAuthFailure = AuthFailure.notConfigured;
-      _lastInitializationError =
-          'Cloud backend is not configured for password recovery.';
       return false;
     }
     if (_client == null) {
@@ -847,11 +803,9 @@ class CloudBackendService {
         email.trim(),
         redirectTo: BackendConfig.supabaseAuthRedirectUrl,
       );
-      _lastInitializationError = null;
       return true;
     } catch (e, stackTrace) {
       _noteAuthFailure(e);
-      _lastInitializationError = e.toString();
       _logger.error('Password reset request failed', e, stackTrace);
       return false;
     }
@@ -862,8 +816,6 @@ class CloudBackendService {
     final id = _client?.auth.currentUser?.id;
     if (id == null || id != (_recoveryUserId ?? _cloudUserId)) {
       _lastAuthFailure = AuthFailure.expiredLink;
-      _lastInitializationError =
-          'The password recovery link has expired. Request a new link.';
       return false;
     }
 
@@ -872,15 +824,12 @@ class CloudBackendService {
         UserAttributes(password: password),
       );
       if (response.user == null) {
-        _lastInitializationError = 'The password could not be updated.';
         _lastAuthFailure = AuthFailure.unknown;
         return false;
       }
-      _lastInitializationError = null;
       return true;
     } catch (e, stackTrace) {
       _noteAuthFailure(e);
-      _lastInitializationError = e.toString();
       _logger.error('Password update failed', e, stackTrace);
       return false;
     }
@@ -895,7 +844,6 @@ class CloudBackendService {
       _enabled = false;
       await _restoreAccountSession();
       _enabled = _cloudUserId != null;
-      _lastInitializationError = null;
       return true;
     } catch (e, stackTrace) {
       _logger.error('Cloud sign out failed', e, stackTrace);

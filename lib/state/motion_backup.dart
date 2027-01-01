@@ -251,6 +251,19 @@ class MotionBackup {
         mutation.entityId,
   };
 
+  /// Whether the results of [owner] may be copied to this device. That needs no
+  /// current consent to online storage: a person who withdraws it copies their
+  /// records here before the account is deleted.
+  bool _mayReceive(String owner) =>
+      _account.loadOwner == owner &&
+      !_account.isAccountGone &&
+      !_account.needsNewIds;
+
+  /// How many results the last [mergeFromAccount] left out because there is no
+  /// room for more on this device. They are the oldest ones of the account and
+  /// of this device.
+  int resultsLeftOut = 0;
+
   /// Adds the motion results of the account to the ones on this device.
   ///
   /// Returns whether every result of [rows] that was not deleted is stored
@@ -261,7 +274,8 @@ class MotionBackup {
     required String owner,
   }) async {
     final MotionSessionHistory history = MotionSessionHistory.shared;
-    if (_account.backupOwner != owner) return false;
+    resultsLeftOut = 0;
+    if (!_mayReceive(owner)) return false;
     try {
       if (!history.isLoaded) await history.load();
     } on Object catch (error, stackTrace) {
@@ -286,7 +300,7 @@ class MotionBackup {
       return false;
     }
     final prefs = await _prefs;
-    if (_account.backupOwner != owner) return false;
+    if (!_mayReceive(owner)) return false;
     DateTime? cutoff = deletionCutoffOf(prefs, owner);
     final DateTime? remoteCutoff = remote.cutoff;
     if (remoteCutoff != null &&
@@ -323,6 +337,14 @@ class MotionBackup {
             when cutoff != null && !entry.completedAt.isAfter(cutoff))
           id,
     };
+    final List<String> wereHere = <String>[
+      for (final MotionSessionRecord entry in history.entries)
+        if (!deletedIds.contains(entry.id) &&
+            (cutoff == null ||
+                keptHere.contains(entry.id) ||
+                entry.completedAt.isAfter(cutoff)))
+          entry.id,
+    ];
     final int added = await history.mergeFromCloud(
       records,
       deletedIds: deletedIds,
@@ -348,10 +370,19 @@ class MotionBackup {
       for (final entry in history.entries)
         if (!known.contains(entry.id) && !keptHere.contains(entry.id)) entry,
     ]);
-    if (_account.backupOwner != owner) return false;
-    if (missing.isNotEmpty) await _queue.engine.enqueueAll(missing);
-    // The history keeps a limited number of results and drops the oldest.
-    return records.every((record) => history.byId(record.id) != null);
+    if (!_mayReceive(owner)) return false;
+    // Nothing goes to an account without the consent to store it there.
+    if (_account.backupOwner == owner && missing.isNotEmpty) {
+      await _queue.engine.enqueueAll(missing);
+    }
+    final int missingHere = <String>{
+      for (final MotionSessionRecord record in records) record.id,
+      ...wereHere,
+    }.where((String id) => history.byId(id) == null).length;
+    if (history.entries.length >= MotionSessionHistory.maximumEntries) {
+      resultsLeftOut = missingHere;
+    }
+    return missingHere == 0;
   }
 
   static const String guestResultsKey = 'parkiwell_motion_kept_here_v1';

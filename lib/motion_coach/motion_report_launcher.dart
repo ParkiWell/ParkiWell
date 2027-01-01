@@ -5,10 +5,13 @@ import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart' show ImageSource;
-import 'package:path_provider/path_provider.dart';
+import 'package:motion_engine/motion_engine.dart' show RecordingBreak;
 
 import '../services/app_logger.dart';
+import '../utils/orphaned_recording_sweep.dart';
+import '../utils/temporary_folders.dart';
 import '../widgets/app_feedback.dart';
+import '../widgets/app_modal.dart';
 import 'motion_coach_consent.dart';
 import 'motion_coach_session.dart';
 import 'motion_exercise_catalog.dart';
@@ -27,6 +30,8 @@ import 'motion_video_analyzer.dart';
 /// The call takes ownership of a recording made by the coach: the file is
 /// deleted when the report closes. An empty [videoPath] means that nothing
 /// was recorded, and the report then comes from [liveSamples].
+/// [breaks] says where the session stopped, on their clock. [count] is what the
+/// live session counted and saved, and the report takes its place.
 Future<void> openRecordingReport(
   BuildContext context, {
   required MotionExerciseDefinition exercise,
@@ -34,6 +39,8 @@ Future<void> openRecordingReport(
   required MotionVideoSource source,
   bool replaceRoute = false,
   List<MotionPoseSample>? liveSamples,
+  List<RecordingBreak> breaks = const <RecordingBreak>[],
+  MotionSessionRecord? count,
   MotionReferenceLibrary? library,
   MotionSessionHistory? history,
 }) => _open(
@@ -44,6 +51,8 @@ Future<void> openRecordingReport(
     source: source,
     deleteWhenDone: source == MotionVideoSource.inAppFrontCamera,
     liveSamples: liveSamples,
+    breaks: breaks,
+    count: count,
   ),
   replaceRoute: replaceRoute,
   library: library,
@@ -62,11 +71,7 @@ Future<void> pickVideoForReport(
   MotionReportExit? exit = MotionReportExit.chooseAnother;
   while (exit == MotionReportExit.chooseAnother) {
     if (!context.mounted) return;
-    final ImageSource? from = await showVideoSourceSheet(
-      context,
-      exercise,
-      library: library,
-    );
+    final ImageSource? from = await showVideoSourceSheet(context, exercise);
     if (from == null || !context.mounted) return;
     final String? path;
     try {
@@ -75,6 +80,12 @@ Future<void> pickVideoForReport(
       AppLogger().warning('No video could be picked', error, stackTrace);
       if (context.mounted) await _explainPickerError(context, from, error);
       return;
+    }
+    if (from == ImageSource.camera) {
+      // The system camera keeps its own file, also after "Cancel".
+      unawaited(
+        sweepOrphanedRecordings(keeping: path).catchError((Object _) => 0),
+      );
     }
     // Closing the picker leads back to the page the person came from.
     if (path == null) return;
@@ -112,6 +123,7 @@ Future<void> openStoredSession(
             title: record.routineName,
             record: record,
             history: history,
+            isEarlier: true,
           )
         : StoredMotionReportScreen(
             record: record,
@@ -148,12 +160,9 @@ Future<MotionReportExit?> _open(
 Future<bool> isAppCopy(String path) async {
   try {
     final String file = await File(path).resolveSymbolicLinks();
-    for (final Future<Directory> Function() folder
-        in <Future<Directory> Function()>[
-          getTemporaryDirectory,
-          getApplicationCacheDirectory,
-        ]) {
-      final String root = await (await folder()).resolveSymbolicLinks();
+    for (final Directory folder in await temporaryFolders()) {
+      if (!await folder.exists()) continue;
+      final String root = await folder.resolveSymbolicLinks();
       if (file.startsWith('$root${Platform.pathSeparator}')) return true;
     }
   } on Object {
@@ -185,7 +194,7 @@ Future<void> _explainPickerError(
             'Try again, or choose a video you already have.',
           )
         : ("Couldn't open the video", 'Try again, or choose another video.');
-    await showDialog<void>(
+    await showAppDialog<void>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
         scrollable: true,
@@ -208,10 +217,11 @@ Future<void> _explainPickerError(
         : 'Photo access is turned off',
     message: restricted
         ? 'A restriction on this device, such as Screen Time, blocks access. '
-              'Change it in Settings, or ask the person who manages the device.'
+              'Change it in your device settings, or ask the person who manages '
+              'the device.'
         : 'Allow ${camera ? 'camera' : 'photo'} access for ParkiWell in '
-              'Settings, then try again.',
-    primary: const DialogChoice<bool>('Open Settings', true),
+              'your device settings, then try again.',
+    primary: const DialogChoice<bool>('Open device settings', true),
     cancelLabel: 'Not now',
   );
   if (settings == true) await AppSettings.openAppSettings();

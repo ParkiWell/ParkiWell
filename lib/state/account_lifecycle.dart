@@ -15,6 +15,8 @@ import 'package:parkiwell/services/offline_sync_engine.dart';
 import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/services/secure_session_storage.dart';
 import 'package:parkiwell/services/set_aside.dart';
+import 'package:parkiwell/services/symptom_draft.dart';
+import 'package:parkiwell/utils/orphaned_recording_sweep.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -139,13 +141,26 @@ class AccountLifecycle {
           normalizedName = existingName;
         }
       }
-      final normalizedEmail = (userEmail != null && userEmail.trim().isNotEmpty)
-          ? userEmail.trim()
-          : null;
+      // The person can have changed the contact address, the age, and the
+      // picture in the account. A sign-in only fills what is empty there.
+      String? inAccount(String field) {
+        final value = existing?[field]?.toString().trim() ?? '';
+        return value.isEmpty ? null : value;
+      }
+
+      final normalizedEmail =
+          inAccount('email') ??
+          (userEmail != null && userEmail.trim().isNotEmpty
+              ? userEmail.trim()
+              : null);
+      final knownAge = (existing?['age'] as num?)?.toInt() ?? 0;
+      final age = knownAge > 0 ? knownAge : _account.age;
+      final knownImage = inAccount('profile_image');
       // A photo stays on the device, so the account gets no path to it.
-      final normalizedImage = _account.effectiveProfileImage(
-        profileImage ?? _account.image,
-      );
+      final normalizedImage =
+          knownImage != null && knownImage != AccountState.defaultImage
+          ? knownImage
+          : _account.effectiveProfileImage(profileImage ?? _account.image);
 
       // The sign-in call has already replaced the session here, so isGuest
       // is false. The stored mode still tells a local profile apart.
@@ -159,7 +174,7 @@ class AccountLifecycle {
         overwrite: true,
         id: uid,
         name: normalizedName,
-        age: _account.age,
+        age: age,
         profileImage: _account.cloudSafeProfileImage(normalizedImage),
         email: normalizedEmail,
       );
@@ -169,6 +184,7 @@ class AccountLifecycle {
       // a guest that is not in the queue by then would be lost. When it cannot
       // be queued, this device stays the one of a guest.
       if (needsRecords) {
+        if (existing != null) await _sync.joinMedications(uid);
         await _sync.queueUnqueuedRecords();
         await _motion.queueGuestSessions();
       }
@@ -181,7 +197,8 @@ class AccountLifecycle {
 
       _account.name = normalizedName;
       _account.email = normalizedEmail ?? '[Email]';
-      _account.image = normalizedImage;
+      _account.age = age;
+      if (!_account.hasDevicePhoto) _account.image = normalizedImage;
       _account.firstTime = false;
       await _account.setMode(AccountState.memberMode);
       if (!isCurrent()) return false;
@@ -519,15 +536,22 @@ class AccountLifecycle {
   /// device did not receive a complete copy of the records.
   bool accountCopyFailed = false;
 
-  /// Withdraws the consent to store health data in an account.
-  ///
+  /// How many old Motion Coach results made the last [stopOnlineStorage] stop,
+  /// because this device has no room for them. The person can then choose to go
+  /// on without them.
+  int resultsLeftOut = 0;
+
   /// The account and everything in it are deleted. The records on this device
   /// stay, and the person continues as a guest. Returns false when nothing was
   /// deleted, and [accountCopyFailed] then tells whether the reason was that
   /// not every record could be copied to this device. It also returns false
   /// while [isAccountDeletionUnconfirmed] is true.
-  Future<bool> stopOnlineStorage() async {
+  ///
+  /// [losesOldResults] is the answer of the person after [resultsLeftOut] was
+  /// more than 0.
+  Future<bool> stopOnlineStorage({bool losesOldResults = false}) async {
     accountCopyFailed = false;
+    resultsLeftOut = 0;
     if (_account.deletion case final deletion?) {
       try {
         if (!deletion.keepsRecords) {
@@ -549,10 +573,14 @@ class AccountLifecycle {
     // The account can hold records from another device, so they are copied
     // here before the only other copy is deleted.
     final uid = _account.loadOwner;
-    if (uid == null ||
-        !await _sync.loadUser() ||
-        !_sync.accountCopyIsComplete) {
+    final isLoaded = uid != null && await _sync.loadUser();
+    final leftOut = isLoaded ? _sync.resultsLeftOut : 0;
+    final isCopied =
+        isLoaded &&
+        (_sync.accountCopyIsComplete || (losesOldResults && leftOut > 0));
+    if (!isCopied) {
       accountCopyFailed = true;
+      resultsLeftOut = leftOut;
       return false;
     }
     try {
@@ -629,14 +657,24 @@ class AccountLifecycle {
     _notify();
   }
 
-  Future<bool> deleteAccount() async {
+  /// Erases this device, and asks nothing of the server. An account keeps its
+  /// records. Needs no session and no connection.
+  Future<bool> eraseDevice() async {
+    accountDeletionWasPartial = false;
     try {
-      // A guest's records exist only on this device, so there is no server
-      // copy to delete first.
-      if (_account.isGuest) {
-        accountDeletionWasPartial = false;
-        return await _eraseDevice();
-      }
+      return await _eraseDevice();
+    } catch (e, stackTrace) {
+      _logger.error('Error erasing this device', e, stackTrace);
+      return false;
+    }
+  }
+
+  /// Deletes the account with its records and erases this device. Without an
+  /// account, or once the server said that it is gone, only this device has
+  /// records.
+  Future<bool> deleteAccount() async {
+    if (_account.isGuest || _account.isAccountGone) return eraseDevice();
+    try {
       // Without a session nothing can be asked of the server.
       final uid = _account.isOtherAccount || !_cloud.hasFullAccount
           ? null
@@ -722,6 +760,7 @@ class AccountLifecycle {
       LegalAcceptance.shared.clear,
       if (consent != null) () => LegalAcceptance.shared.merge(consent),
       CustomSymptomStore.shared.clear,
+      SymptomDraftStore.shared.clear,
       // prefs.clear() removed the stored motion history, but the shared
       // in-memory instance still holds the decoded entries.
       _motion.clearHistory,
@@ -736,6 +775,7 @@ class AccountLifecycle {
       ],
       _community.forgetIdentity,
       _deleteStoredAvatarFiles,
+      sweepOrphanedRecordings,
     ]);
     if (!isComplete && deletion != null) {
       await _runAll([() => _account.setDeletion(deletion)]);
@@ -751,6 +791,7 @@ class AccountLifecycle {
   /// Sign out current user while preserving app preferences like theme.
   Future<bool> signOut() async {
     try {
+      await _community.sendBlocks();
       final cloudSignedOut = await _cloud.signOut();
       _sync.endAccountUse();
 
@@ -770,11 +811,14 @@ class AccountLifecycle {
         CareFocusStore.shared.clear,
         LegalAcceptance.shared.clear,
         CustomSymptomStore.shared.clear,
+        SymptomDraftStore.shared.clear,
         // The next person on this device makes the two choices about results
         // for themselves. LegalAcceptance.clear() removed the consents.
         for (final key in const <String>[
           'userID',
           RecordSync.localCacheKey,
+          RecordSync.leftBehindKey,
+          RecordSync.loadedKey,
           SharedPreferencesMutationJournalStore.defaultStorageKey,
           ...SetAside.textKeys,
           SetAside.deletedKey,
@@ -787,6 +831,8 @@ class AccountLifecycle {
           MotionBackup.legacyBulkDeletePendingKey,
           MotionCoachPreferences.syncResultsKey,
           MotionCoachPreferences.aiSummaryKey,
+          MotionCoachPreferences.autoStartKey,
+          MotionCoachPreferences.autoStartOfferedKey,
         ])
           () => prefs.remove(key),
         _community.forgetIdentity,
@@ -797,6 +843,7 @@ class AccountLifecycle {
         _motion.clearHistory,
         MotionCoachPreferences.shared.load,
         _deleteStoredAvatarFiles,
+        sweepOrphanedRecordings,
       ]);
       _status.clear();
       _sync.forgetStored();

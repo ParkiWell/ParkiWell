@@ -62,7 +62,7 @@ class MotionReportAnalyzing extends StatelessWidget {
                       liveRegion: true,
                       child: Text(
                         comparing
-                            ? 'Comparing with the reference…'
+                            ? 'Comparing with the demonstration…'
                             : 'Analyzing your movement…',
                         style: text.titleLarge?.copyWith(color: Colors.white),
                       ),

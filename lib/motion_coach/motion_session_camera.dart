@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart' show CameraException;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../services/app_logger.dart';
 import 'motion_capture_driver.dart';
@@ -38,8 +40,8 @@ class MotionProblem {
     if (error is! CameraException) {
       return const MotionProblem(
         "Couldn't start movement tracking",
-        "The software that estimates your body position didn't load. Try "
-            'again. If the problem continues, close and reopen ParkiWell.',
+        "Motion Coach couldn't get ready to follow your movements. Try again. "
+            "If that doesn't help, close and reopen ParkiWell.",
       );
     }
     return switch (error.code) {
@@ -49,8 +51,8 @@ class MotionProblem {
         const MotionProblem(
           'Camera access is needed',
           'Motion Coach uses the camera to count repetitions. Try again and '
-              'allow access. If no request appears, allow camera access for '
-              'ParkiWell in your device settings.',
+              "allow access. If you don't see a request, allow camera access "
+              'for ParkiWell in your device settings.',
           remedy: MotionRemedy.tryAgainOrSettings,
         ),
       'CameraAccessDenied' ||
@@ -76,17 +78,18 @@ class MotionProblem {
       ),
       _ => const MotionProblem(
         "Couldn't start the camera",
-        "The camera didn't respond. Try again. If the problem continues, "
-            'close and reopen ParkiWell.',
+        "The camera didn't respond. Try again. If that doesn't help, close "
+            'and reopen ParkiWell.',
       ),
     };
   }
 
-  /// Pose detection failed continuously while the camera was running.
+  /// Pose detection failed continuously, or frames stopped arriving, while
+  /// the camera was running.
   static const MotionProblem trackingStopped = MotionProblem(
     'Movement tracking stopped',
-    "Motion Coach can't estimate your body position right now. Try again to "
-        'restart the camera.',
+    "Motion Coach can't follow your movements right now. Try again to restart "
+        'the camera.',
   );
 
   static const MotionProblem turnedOff = MotionProblem(
@@ -117,6 +120,13 @@ class MotionSessionCamera {
     required bool wantsRecording,
   }) : _mayRecord = wantsRecording;
 
+  /// How long to wait for the camera. One that stopped answering may never do
+  /// what it was told, and neither the results nor the way out can wait for it.
+  static const Duration _limit = Duration(seconds: 4);
+
+  /// The same for the start and the end of a recording, which take longer.
+  static const Duration _fileLimit = Duration(seconds: 8);
+
   final MotionCaptureDriverFactory createDriver;
   final AppLogger _logger = AppLogger();
   MotionCaptureDriver? _driver;
@@ -134,6 +144,13 @@ class MotionSessionCamera {
   MotionCaptureDriver? get live =>
       _driver?.isInitialized ?? false ? _driver : null;
   bool get isOn => _driver != null;
+
+  /// See [MotionCaptureDriver.setMeasuring]. A camera that opens later
+  /// measures again.
+  void setMeasuring({required bool isOn}) => _driver?.setMeasuring(isOn: isOn);
+
+  /// See [MotionCaptureDriver.keepPerson].
+  void keepPerson({required bool isOn}) => _driver?.keepPerson(isOn: isOn);
   bool get isRecording => _recording;
 
   /// Opens a fresh camera. Throws when it cannot start, and then leaves
@@ -161,9 +178,9 @@ class MotionSessionCamera {
 
   /// Starts the recording, or goes on with one that was held.
   ///
-  /// Returns false when a held recording cannot go on. The camera has to be
-  /// opened again then. A recording that cannot start at all is no failure,
-  /// because the session is coached either way.
+  /// Returns false when a held recording cannot go on or the camera does not
+  /// answer. The camera has to be opened again then. A recording that cannot
+  /// start at all is no failure, because the session is coached either way.
   Future<bool> record() async {
     await _holding;
     final MotionCaptureDriver? driver = _driver;
@@ -171,7 +188,7 @@ class MotionSessionCamera {
     if (_recording) {
       if (!_held) return true;
       try {
-        await driver.resumeRecording();
+        await driver.resumeRecording().timeout(_limit);
         _held = false;
         return true;
       } on Object catch (error, stackTrace) {
@@ -180,11 +197,14 @@ class MotionSessionCamera {
       }
     }
     try {
-      await driver.startRecording();
+      await driver.startRecording().timeout(_fileLimit);
       if (_driver == driver) _recording = true;
     } on Object catch (error, stackTrace) {
       _mayRecord = false;
       _logger.warning('Recording could not start', error, stackTrace);
+      // A start that is only late would record behind a session without a
+      // recording.
+      return error is! TimeoutException;
     }
     return true;
   }
@@ -198,7 +218,7 @@ class MotionSessionCamera {
     if (driver == null || !_recording) return false;
     if (_held) return true;
     try {
-      await driver.pauseRecording();
+      await driver.pauseRecording().timeout(_limit);
       _held = true;
       return true;
     } on Object catch (error, stackTrace) {
@@ -221,8 +241,13 @@ class MotionSessionCamera {
     if (_recording) {
       _recording = false;
       if (tail > Duration.zero) await Future<void>.delayed(tail);
+      final Future<String> stopped = driver.stopRecording();
       try {
-        path = await driver.stopRecording();
+        path = await stopped.timeout(_fileLimit);
+      } on TimeoutException catch (error, stackTrace) {
+        _logger.warning('Recording took too long to save', error, stackTrace);
+        // Nobody asks for a file that arrives after this.
+        unawaited(stopped.then(deleteRecording, onError: (Object _) {}));
       } on Object catch (error, stackTrace) {
         _logger.warning('Recording could not be saved', error, stackTrace);
       }
@@ -245,7 +270,11 @@ class MotionSessionCamera {
     return _cleanup = _dispose(driver);
   }
 
-  Future<void> _dispose(MotionCaptureDriver driver) async {
+  /// Closes [driver], and stops waiting for it after [_limit].
+  Future<void> _dispose(MotionCaptureDriver driver) =>
+      _close(driver).timeout(_limit, onTimeout: () {});
+
+  Future<void> _close(MotionCaptureDriver driver) async {
     try {
       if (driver.isRecording) await driver.cancelRecording();
     } on Object catch (error, stackTrace) {
@@ -266,5 +295,58 @@ class MotionSessionCamera {
     } on FileSystemException catch (error, stackTrace) {
       AppLogger().warning('Recording was not deleted', error, stackTrace);
     }
+  }
+}
+
+/// How long the camera stays on without a use for it, such as during a pause.
+const Duration motionCameraIdleLimit = Duration(minutes: 2);
+
+/// Calls [onReached] when nobody has been in view for [motionCameraIdleLimit].
+class MotionAbsenceLimit {
+  MotionAbsenceLimit(this.onReached);
+
+  final VoidCallback onReached;
+  Timer? _timer;
+
+  /// Whether the camera waits for someone and sees nobody. The time runs from
+  /// the first true value after a false one.
+  set isAlone(bool isAlone) {
+    if (!isAlone) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    _timer ??= Timer(motionCameraIdleLimit, onReached);
+  }
+}
+
+/// Tells a page with a camera when another page covers it.
+///
+/// A link from an email can open the account page at any moment. The camera
+/// must not film or count someone who cannot see the page that uses it.
+mixin CameraPage<T extends StatefulWidget> on State<T> {
+  bool _isCovered = false;
+
+  /// Whether this page is the one that the person sees.
+  bool get isInFront => ModalRoute.of(context)?.isCurrent ?? true;
+
+  /// Called after another page or a question has opened over this one, and
+  /// again after it has closed.
+  void onCoverChanged({required bool isCovered});
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ModalRoute<Object?>? route = ModalRoute.of(context);
+    // A page that is closing is not in front either, and it needs no answer.
+    final bool isCovered = route != null && route.isActive && !route.isCurrent;
+    if (isCovered == _isCovered) return;
+    _isCovered = isCovered;
+    // The answer changes what is on the screen, which a build does not allow.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && isCovered == _isCovered) {
+        onCoverChanged(isCovered: isCovered);
+      }
+    });
   }
 }

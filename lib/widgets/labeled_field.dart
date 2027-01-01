@@ -5,13 +5,15 @@ import '../theme/app_theme.dart';
 /// A form control with a label that stays above it.
 ///
 /// A placeholder disappears once someone types, so it cannot name a field. The
-/// label also names [child] for a screen reader.
+/// label also names [child] for a screen reader. With [isGroup] the label is a
+/// heading, so someone can jump past a group of choices.
 class LabeledField extends StatelessWidget {
   const LabeledField({
     super.key,
     required this.label,
     required this.child,
     this.help,
+    this.isGroup = false,
   });
 
   /// Add "(optional)" when the person may leave it empty.
@@ -21,16 +23,23 @@ class LabeledField extends StatelessWidget {
   /// A requirement or an explanation, between the label and the control.
   final String? help;
 
+  /// True when [child] holds several controls, such as a set of choices.
+  final bool isGroup;
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final name = Text(label, style: textTheme.titleSmall);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        ExcludeSemantics(child: Text(label, style: textTheme.titleSmall)),
+        if (isGroup)
+          Semantics(header: true, child: name)
+        else
+          ExcludeSemantics(child: name),
         if (help != null) ...[
-          const SizedBox(height: 2),
+          const SizedBox(height: AppSpace.hair),
           Text(
             help!,
             style: textTheme.bodySmall?.copyWith(
@@ -39,7 +48,7 @@ class LabeledField extends StatelessWidget {
           ),
         ],
         const SizedBox(height: AppSpace.s2),
-        Semantics(label: label, child: child),
+        if (isGroup) child else Semantics(label: label, child: child),
       ],
     );
   }

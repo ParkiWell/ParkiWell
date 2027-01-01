@@ -1,7 +1,10 @@
-import 'package:parkiwell/services/app_logger.dart';
+import 'dart:math' show min;
+
+import 'package:parkiwell/services/dose_log.dart';
 import 'package:parkiwell/services/longitudinal_analytics.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
 import 'package:parkiwell/services/record_rows.dart';
+import 'package:parkiwell/services/saved_symptom.dart';
 import 'package:parkiwell/utils/log_timestamp.dart';
 
 import 'account_state.dart';
@@ -13,18 +16,12 @@ import 'practice_log.dart';
 /// Nothing here writes to the device. [RecordSync] keeps these lists in step
 /// with the cache, the queue of changes, and the account.
 class HealthRecords {
-  HealthRecords({
-    required AccountState account,
-    required PracticeLog practice,
-    required void Function() notify,
-  }) : _account = account,
-       _practice = practice,
-       _notify = notify;
+  HealthRecords({required AccountState account, required PracticeLog practice})
+    : _account = account,
+      _practice = practice;
 
   final AccountState _account;
   final PracticeLog _practice;
-  final void Function() _notify;
-  final AppLogger _logger = AppLogger();
   final LongitudinalAnalytics _longitudinalAnalytics =
       const LongitudinalAnalytics();
 
@@ -33,10 +30,55 @@ class HealthRecords {
   List<List<String>> log = [];
   List<String> logIDs = [];
 
+  /// The entries of [log] in their order. [limit] avoids reading a long history
+  /// for a short preview.
+  List<SavedSymptom> readSymptoms({int? limit}) {
+    final count = min(log.length, logIDs.length);
+    return [
+      for (var i = 0; i < min(count, limit ?? count); i++)
+        SavedSymptom.read(logIDs[i], log[i]),
+    ];
+  }
+
+  /// The entry with [id], or null after it was deleted.
+  SavedSymptom? findSymptom(String id) {
+    final index = logIDs.indexOf(id);
+    return index < 0 || index >= log.length
+        ? null
+        : SavedSymptom.read(id, log[index]);
+  }
+
   /// Medications. See [MedicationRow]. The ids are in [scheduleIDs].
   List<List<String>> schedule = [];
   List<String> scheduleIDs = [];
   final List<Map<String, dynamic>> medicationEvents = [];
+
+  /// The recorded doses out of [medicationEvents]. All screens share one
+  /// reading of them, and only a changed event is read again.
+  DoseLog get doses => _doses.isFrom(medicationEvents)
+      ? _doses
+      : _doses = DoseLog.read(medicationEvents, earlier: _doses);
+  DoseLog _doses = DoseLog.empty;
+
+  String _zone = _zoneNow();
+
+  static String _zoneNow() {
+    final now = DateTime.now();
+    return '${now.timeZoneName} ${now.timeZoneOffset}';
+  }
+
+  /// Drops the dose times that were read, because they are times on the clock
+  /// of this device, and it can be in another time zone after a pause. Returns
+  /// true when it is, and the screens then have to show other times.
+  bool followTimeZone() {
+    _doses = DoseLog.empty;
+    final zone = _zoneNow();
+    if (zone == _zone) return false;
+    _zone = zone;
+    invalidateAnalytics();
+    return true;
+  }
+
   LongitudinalAnalyticsResult? _analyticsCache;
   int _healthDataVersion = 0;
 
@@ -44,9 +86,8 @@ class HealthRecords {
 
   LongitudinalAnalyticsResult get longitudinalInsights {
     return _analyticsCache ??= _longitudinalAnalytics.analyze(
-      symptoms: _symptomObservations(),
+      symptoms: readSymptoms(),
       medicationEvents: _medicationAdherenceEvents(),
-      therapySessions: _therapyObservations(),
     );
   }
 
@@ -55,115 +96,44 @@ class HealthRecords {
     _healthDataVersion += 1;
   }
 
-  Iterable<SymptomObservation> _symptomObservations() sync* {
-    for (final entry in log) {
-      if (entry.length < 3) continue;
-      final row = SymptomRow(entry);
-      final occurredAt = parseLogTimestamp(row.time);
-      if (occurredAt == null) continue;
-      yield SymptomObservation(
-        occurredAt: occurredAt,
-        severity: _severityScore(row.severity),
-        symptom: row.symptom,
-      );
-    }
-  }
+  /// The doses as every screen shows them, so a cleared one does not count.
+  Iterable<MedicationAdherenceEvent> _medicationAdherenceEvents() => [
+    for (final dose in doses.all)
+      MedicationAdherenceEvent(
+        medicationName: dose.name,
+        scheduledAt: dose.record.scheduledAt,
+        takenAt: dose.record.takenAt,
+      ),
+  ];
 
-  Iterable<MedicationAdherenceEvent> _medicationAdherenceEvents() sync* {
-    for (final event in medicationEvents) {
-      final scheduledAt = DateTime.tryParse(
-        event['scheduled_at']?.toString() ?? '',
-      );
-      if (scheduledAt == null) continue;
-      final takenAt = DateTime.tryParse(event['taken_at']?.toString() ?? '');
-      yield MedicationAdherenceEvent(
-        medicationName: event['medication_name']?.toString() ?? 'Medication',
-        scheduledAt: scheduledAt,
-        takenAt: event['status'] == 'taken' ? takenAt : null,
-      );
-    }
-  }
-
-  Iterable<TherapyObservation> _therapyObservations() sync* {
-    for (final session in _practice.recoverySessions) {
-      final completedAt = _practice.parseSessionDate(session['completed_at']);
-      if (completedAt == null) continue;
-      yield TherapyObservation(
-        completedAt: completedAt,
-        therapyType: session['type']?.toString() ?? 'therapy',
-      );
-    }
-  }
-
-  double _severityScore(String severity) {
-    switch (severity.trim().toLowerCase()) {
-      case 'very mild':
-        return 1;
-      case 'mild':
-        return 2;
-      case 'moderate':
-        return 3;
-      case 'severe':
-        return 4;
-      case 'very severe':
-        return 5;
-      default:
-        return double.tryParse(severity) ?? 0;
-    }
-  }
-
-  void sortTime({bool descending = true}) {
+  /// Puts the symptom entries in order, the newest first and the ones without a
+  /// readable time last. The caller tells the screens once the change is stored,
+  /// so that no screen is drawn in the middle of a save.
+  void sortTime() {
     if (log.length <= 1) return;
-
-    try {
-      // Parse each timestamp once up front; the comparator otherwise
-      // re-parses strings O(n log n) times per sort.
-      final parsed = List<DateTime?>.generate(
-        log.length,
-        (i) => parseLogTimestamp(SymptomRow(log[i]).time),
-        growable: false,
-      );
-      final order = List<int>.generate(log.length, (i) => i);
-      order.sort((a, b) {
-        final dateA = parsed[a];
-        final dateB = parsed[b];
-
-        if (dateA == null && dateB == null) return a.compareTo(b);
-        if (dateA == null) return 1;
-        if (dateB == null) return -1;
-
-        return descending ? dateB.compareTo(dateA) : dateA.compareTo(dateB);
+    final times = [
+      for (final entry in log) parseLogTimestamp(SymptomRow(entry).time),
+    ];
+    final order = List<int>.generate(log.length, (index) => index)
+      ..sort((a, b) {
+        final first = times[a];
+        final second = times[b];
+        if (first == null && second == null) return a.compareTo(b);
+        if (first == null) return 1;
+        if (second == null) return -1;
+        final byTime = second.compareTo(first);
+        return byTime != 0 ? byTime : a.compareTo(b);
       });
-
-      sortLog(order);
-    } catch (e) {
-      _logger.error('Error sorting time', e);
-    }
-
-    _notify();
-  }
-
-  void sortLog(List<int> order) {
-    final oldLogs = List<List<String>>.from(
-      log.map((entry) => List<String>.from(entry)),
-    );
-    final oldLogIds = List<String>.from(logIDs);
-
-    final sortedLogs = <List<String>>[];
-    final sortedLogIds = <String>[];
-
-    for (final index in order) {
-      if (index < 0 || index >= oldLogs.length) continue;
-      sortedLogs.add(oldLogs[index]);
-      sortedLogIds.add(index < oldLogIds.length ? oldLogIds[index] : '');
-    }
-
+    final entries = [for (final index in order) log[index]];
+    final ids = [
+      for (final index in order) index < logIDs.length ? logIDs[index] : '',
+    ];
     log
       ..clear()
-      ..addAll(sortedLogs);
+      ..addAll(entries);
     logIDs
       ..clear()
-      ..addAll(sortedLogIds);
+      ..addAll(ids);
   }
 
   /// Everything that the cache and a backup file store about this person,
@@ -418,18 +388,7 @@ class HealthRecords {
       ..clear()
       ..addAll(events.values);
 
-    if (log.length > 1) {
-      final order = List<int>.generate(log.length, (index) => index)
-        ..sort((a, b) {
-          final dateA = parseLogTimestamp(SymptomRow(log[a]).time);
-          final dateB = parseLogTimestamp(SymptomRow(log[b]).time);
-          if (dateA == null && dateB == null) return a.compareTo(b);
-          if (dateA == null) return 1;
-          if (dateB == null) return -1;
-          return dateB.compareTo(dateA);
-        });
-      sortLog(order);
-    }
+    sortTime();
     _practice.exerNum = _practice.totalRecoverySessions;
     invalidateAnalytics();
   }

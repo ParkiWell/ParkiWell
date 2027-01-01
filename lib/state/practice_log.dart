@@ -1,3 +1,6 @@
+import 'package:parkiwell/services/practice_suggestion.dart';
+import 'package:parkiwell/services/practice_week.dart'
+    show motionSessionIdPrefix, speechTalks;
 import 'package:uuid/uuid.dart';
 
 /// The practice videos, the finished sessions, and the weekly goals, with
@@ -17,7 +20,7 @@ class PracticeLog {
     ],
     "fJXCDDZJLDg": [
       "Introduction to LSVT LOUD",
-      "An overview of LSVT LOUD that introduces its daily voice exercises.",
+      "An overview of LSVT LOUD, a voice program for people with Parkinson's, and its daily exercises.",
       "",
       "Source: LSVT Global (YouTube)",
     ],
@@ -35,19 +38,19 @@ class PracticeLog {
     ],
     "zO5KQb4mUFA": [
       "Speaking with INTENT",
-      "A talk about speaking with intent, swallowing, and communication with Parkinson's.",
+      "A talk about speaking with intent, swallowing, and communicating when you have Parkinson's.",
       "53:00",
       "Source: UT Southwestern Medical Center (YouTube)",
     ],
     "RmWOwGvyVZI": [
       "LSVT BIG & LOUD Combined",
-      "Voice exercises from LSVT LOUD and movement exercises from LSVT BIG in one session.",
+      "One session with voice exercises from LSVT LOUD and movement exercises from LSVT BIG, two programs for people with Parkinson's.",
       "15:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],
     "L8bkqvf6TRs": [
       "LSVT LOUD Vocal Therapy",
-      "A voice session that focuses on loudness, breath support, and clear speech.",
+      "A session of LSVT LOUD, a voice program for people with Parkinson's. It focuses on loudness, breath support, and clear speech.",
       "22:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],
@@ -81,7 +84,7 @@ class PracticeLog {
   Map<String, List<String>> exercises = {
     "QbWyxn8XE-I": [
       "Exercise Essentials: Intro",
-      "An introduction to exercise with Parkinson's from the Davis Phinney Foundation.",
+      "An introduction to exercise for people with Parkinson's, from the Davis Phinney Foundation.",
       "10:00",
       "Source: Davis Phinney Foundation (YouTube)",
     ],
@@ -93,13 +96,13 @@ class PracticeLog {
     ],
     "HHtgtNmBivo": [
       "Chair Workout for Balance",
-      "A chair workout that focuses on balance and mobility.",
+      "A chair workout for balance and mobility.",
       "35:00",
       "Source: Power for Parkinson's (YouTube)",
     ],
     "4wB43bbSdm8": [
       "Seated Workout",
-      "A seated movement session that focuses on coordination.",
+      "A seated workout focused on coordination.",
       "12:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],
@@ -123,7 +126,7 @@ class PracticeLog {
     ],
     "4qAbME5b7y0": [
       "PWR!Moves Flow",
-      "A flowing PWR!Moves session that focuses on posture and changes of position.",
+      "A flowing PWR!Moves session focused on posture and changing positions.",
       "20:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],
@@ -135,7 +138,7 @@ class PracticeLog {
     ],
     "eFhjqxZ5UkY": [
       "PWR Moves Class",
-      "A movement class for all levels that focuses on range of motion, agility, and coordination.",
+      "A movement class for all levels, focused on range of motion, agility, and coordination.",
       "44:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],
@@ -147,13 +150,13 @@ class PracticeLog {
     ],
     "zIFtb-R24Ec": [
       "Strong & Steady",
-      "A class that focuses on stability and controlled movement.",
+      "A class focused on stability and controlled movement.",
       "20:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],
     "pgtGOgVIhqc": [
       "LSVT BIG Movements",
-      "An introduction to LSVT BIG, a program that practices larger movements.",
+      "An introduction to LSVT BIG, a program for practicing larger movements.",
       "24:00",
       "Source: Parkinson's Foundation (YouTube)",
     ],
@@ -168,28 +171,6 @@ class PracticeLog {
   static const String recoveryTypeSpeech = 'speech';
 
   int get totalRecoverySessions => recoverySessions.length;
-
-  int get weeklyPhysicalExerciseSessions => recoverySessionsForType(
-    recoveryTypePhysical,
-    from: _startOfWeek(DateTime.now()),
-  );
-  int get weeklySpeechExerciseSessions => recoverySessionsForType(
-    recoveryTypeSpeech,
-    from: _startOfWeek(DateTime.now()),
-  );
-
-  double get recoveryProgress {
-    final totalGoal = weeklyPhysicalExerciseGoal + weeklySpeechExerciseGoal;
-    if (totalGoal == 0) return 0;
-    final completed =
-        weeklyPhysicalExerciseSessions + weeklySpeechExerciseSessions;
-    return (completed / totalGoal).clamp(0, 1).toDouble();
-  }
-
-  DateTime _startOfWeek(DateTime date) {
-    final local = DateTime(date.year, date.month, date.day);
-    return local.subtract(Duration(days: local.weekday - DateTime.monday));
-  }
 
   DateTime? parseSessionDate(dynamic value) {
     if (value == null) return null;
@@ -237,7 +218,8 @@ class PracticeLog {
               ? speeches[videoId]?.first
               : exercises[videoId]?.first) ??
           '',
-      'completed_at': completedAt.toIso8601String(),
+      // The account reads a time without a zone as UTC.
+      'completed_at': completedAt.toUtc().toIso8601String(),
     };
   }
 
@@ -245,34 +227,15 @@ class PracticeLog {
     final normalized = normalizeYouTubeVideoId(videoId);
     if (normalized == null) return;
     final title = type == recoveryTypeSpeech
-        ? speeches[normalized]?.first ?? 'Speech exercise'
-        : exercises[normalized]?.first ?? 'Physical exercise';
+        ? speeches[normalized]?.first ?? 'Speech session'
+        : exercises[normalized]?.first ?? 'Movement session';
     recoverySessions.add(<String, dynamic>{
       'id': _uuid.v4(),
       'type': type,
       'video_id': normalized,
       'title': title,
-      'completed_at': DateTime.now().toIso8601String(),
+      'completed_at': DateTime.now().toUtc().toIso8601String(),
     });
-  }
-
-  /// Identifier prefix for camera-coached motion sessions stored in the
-  /// shared recovery log. They are not YouTube videos, so their ids live in
-  /// a distinct namespace while still counting as physical sessions for the
-  /// weekly plan, history, and cloud sync (the backend accepts any text id).
-  static const String motionSessionIdPrefix = 'motion:';
-
-  int recoverySessionsForType(String type, {DateTime? from, DateTime? to}) {
-    final normalizedType = _normalizeRecoveryType(type);
-    if (normalizedType == null) return 0;
-    return recoverySessions.where((session) {
-      if (session['type'] != normalizedType) return false;
-      final completedAt = parseSessionDate(session['completed_at']);
-      if (completedAt == null) return false;
-      if (from != null && completedAt.isBefore(from)) return false;
-      if (to != null && !completedAt.isBefore(to)) return false;
-      return true;
-    }).length;
   }
 
   int recoverySessionCountForVideo(String type, String videoId) {
@@ -293,29 +256,27 @@ class PracticeLog {
     return recoverySessionCountForVideo(recoveryTypeSpeech, videoId);
   }
 
-  List<String> recommendedPhysicalExerciseIds({int limit = 2}) {
-    final ids = exercises.keys.toList();
-    ids.sort((a, b) {
-      final countCompare = exerciseSessionCountForVideo(
-        a,
-      ).compareTo(exerciseSessionCountForVideo(b));
-      if (countCompare != 0) return countCompare;
-      return exercises[a]!.first.compareTo(exercises[b]!.first);
-    });
-    return ids.take(limit).toList();
-  }
+  /// A speech video that also has movement exercises. Its description does not
+  /// say that they are seated.
+  static const String _speechWithMovement = 'RmWOwGvyVZI';
 
-  List<String> recommendedSpeechExerciseIds({int limit = 1}) {
-    final ids = speeches.keys.toList();
-    ids.sort((a, b) {
-      final countCompare = speechSessionCountForVideo(
-        a,
-      ).compareTo(speechSessionCountForVideo(b));
-      if (countCompare != 0) return countCompare;
-      return speeches[a]!.first.compareTo(speeches[b]!.first);
-    });
-    return ids.take(limit).toList();
-  }
+  /// The catalog entries that the app may suggest.
+  late final Map<String, List<String>> suggestedExerciseVideos = {
+    for (final MapEntry(:key, :value) in exercises.entries)
+      if (describesChair(value.first, value[1])) key: value,
+  };
+  late final Map<String, List<String>> suggestedSpeechVideos = {
+    for (final MapEntry(:key, :value) in speeches.entries)
+      if (!speechTalks.contains(key) && key != _speechWithMovement) key: value,
+  };
+
+  List<String> recommendedPhysicalExerciseIds({int limit = 2}) => videosByUse(
+    suggestedExerciseVideos,
+    recoverySessions,
+  ).take(limit).toList();
+
+  List<String> recommendedSpeechExerciseIds({int limit = 1}) =>
+      videosByUse(suggestedSpeechVideos, recoverySessions).take(limit).toList();
 
   static final RegExp _youtubeIdPattern = RegExp(r'^[A-Za-z0-9_-]{11}$');
 

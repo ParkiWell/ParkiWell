@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/content_filter.dart';
-import '../settings/friendly_dates.dart' show counted;
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../legal/legal_document_screen.dart';
+import '../utils/words.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/labeled_field.dart';
@@ -30,13 +30,21 @@ class PostComposerScreen extends StatefulWidget {
 class _PostComposerScreenState extends State<PostComposerScreen> {
   static const int _maxLength = ContentModerationService.composeMaxLength;
 
-  static const String _draftKey = 'post';
-  static const String _draftTopicKey = 'post-topic';
+  /// A new post has one draft, and each published post has one of its own.
+  late final String _draftKey = switch (widget.editing) {
+    null => newPostDraft,
+    final post => editDraft(post),
+  };
+  late final String _draftTopicKey = '$_draftKey-topic';
+  late final String _draft = _singleton.communityDraft(_draftKey);
 
   late final _controller = TextEditingController(
-    text: widget.editing?.content ?? _singleton.communityDraft(_draftKey),
+    text: _draft.isEmpty ? widget.editing?.content : _draft,
   );
-  late String _topic = widget.editing?.topic ?? _draftTopic();
+  late String _topic = _draftTopic();
+
+  /// True while an edit shows what the person wrote before the app was closed.
+  late bool _isRestoredEdit = !_isNew && _draft.isNotEmpty;
   late final AppLifecycleListener _lifecycle;
   bool _isSaving = false;
   String? _error;
@@ -48,10 +56,22 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
 
   bool get _isNew => widget.editing == null;
 
-  /// The topic of the draft, or the default one for a new post.
+  /// The topic of the draft, or the one the post starts with.
   String _draftTopic() {
     final saved = _singleton.communityDraft(_draftTopicKey);
-    return postTopics.contains(saved) ? saved : defaultTopic;
+    return postTopics.contains(saved)
+        ? saved
+        : widget.editing?.topic ?? defaultTopic;
+  }
+
+  /// Goes back from a draft to the text that others see.
+  void _usePublished() {
+    _controller.text = widget.editing!.content;
+    setState(() {
+      _topic = widget.editing!.topic ?? defaultTopic;
+      _isRestoredEdit = false;
+    });
+    _forgetDraft();
   }
 
   bool get _hasUnsavedText =>
@@ -67,11 +87,10 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
     });
   }
 
-  /// Keeps a new post on this device while it is unfinished. An edit still has
-  /// its published text.
+  /// Keeps unfinished text on this device, because the system can end the app
+  /// at any time in the background.
   Future<void> _keepDraft() async {
-    if (!_isNew) return;
-    final text = _controller.text;
+    final text = _hasUnsavedText ? _controller.text : '';
     await _singleton.saveCommunityDraft(_draftKey, text);
     await _singleton.saveCommunityDraft(
       _draftTopicKey,
@@ -80,7 +99,6 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
   }
 
   Future<void> _forgetDraft() async {
-    if (!_isNew) return;
     await _singleton.saveCommunityDraft(_draftKey, '');
     await _singleton.saveCommunityDraft(_draftTopicKey, '');
   }
@@ -150,7 +168,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           : showChoiceDialog<bool?>(
               context,
               title: 'Discard changes?',
-              message: 'Your text will not be saved.',
+              message: "What you've written will be lost.",
               primary: const DialogChoice<bool?>('Keep writing', null),
               others: const [
                 DialogChoice<bool?>('Discard', false, isDestructive: true),
@@ -204,8 +222,7 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
   Widget _buildForm(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
-    return SingleChildScrollView(
-      padding: pagePadding(context),
+    return PageScroll(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -213,11 +230,23 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
             MemberName(name, prefix: 'Posting as'),
             const SizedBox(height: AppSpace.s1),
             Text(
-              'Other members will see this name with your post. You can change '
-              'it in Settings, under Community privacy.',
+              'Other members will see this as your display name. You can change '
+              'it in Profile, under Community privacy.',
               style: textTheme.bodyMedium,
             ),
             const SizedBox(height: AppSpace.s6),
+          ],
+          if (_isRestoredEdit) ...[
+            Text(
+              'These are your unpublished changes. Other members still see the '
+              'earlier version.',
+              style: textTheme.bodyMedium,
+            ),
+            TextActionButton(
+              text: 'Go back to the published version',
+              onPressed: _usePublished,
+            ),
+            const SizedBox(height: AppSpace.s4),
           ],
           LabeledField(
             label: 'Post',
@@ -265,8 +294,11 @@ class _PostComposerScreenState extends State<PostComposerScreen> {
           ],
           TextActionButton(
             text: 'Community rules',
-            onPressed: () =>
-                openLegalDocument(context, LegalDocumentType.termsOfService),
+            onPressed: () => openLegalDocument(
+              context,
+              LegalDocumentType.termsOfService,
+              section: 'Community rules',
+            ),
           ),
           const SizedBox(height: AppSpace.s4),
           ChoiceGroup<String>(

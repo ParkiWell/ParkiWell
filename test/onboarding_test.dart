@@ -3,19 +3,29 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/legal/legal_consent.dart';
+import 'package:parkiwell/screens/account_screen.dart';
 import 'package:parkiwell/screens/onboarding_flow.dart';
+import 'package:parkiwell/screens/setup_records_vault.dart';
 import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/app_page.dart';
+import 'package:parkiwell/widgets/choice_tile.dart';
+import 'package:parkiwell/widgets/logo_3d.dart';
 import 'package:parkiwell/widgets/modern_button.dart';
+import 'package:parkiwell/widgets/silk.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'phone.dart';
+import 'real_font.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   // The singleton opens preferences when it is created, so the mock store
   // has to exist first.
   late final Singleton singleton;
+  var completed = false;
 
   setUpAll(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -23,6 +33,7 @@ void main() {
   });
 
   setUp(() async {
+    completed = false;
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await singleton.signOut();
     singleton.weeklySpeechExerciseGoal = 4;
@@ -31,10 +42,10 @@ void main() {
 
   Future<void> pumpSetup(
     WidgetTester tester, {
-    VoidCallback? onComplete,
     Size size = const Size(402, 874),
     double textScale = 1,
     bool reduceMotion = false,
+    double statusBar = 0,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -45,10 +56,11 @@ void main() {
           data: MediaQuery.of(context).copyWith(
             textScaler: AppTextScaler(TextScaler.linear(textScale)),
             disableAnimations: reduceMotion,
+            padding: EdgeInsets.only(top: statusBar),
           ),
           child: child!,
         ),
-        home: OnboardingFlowScreen(onComplete: onComplete ?? () {}),
+        home: OnboardingFlowScreen(onComplete: () => completed = true),
       ),
     );
     await tester.pump(const Duration(seconds: 3));
@@ -59,48 +71,68 @@ void main() {
     final target = find.text(text, findRichText: true).first;
     await tester.ensureVisible(target);
     await tester.pump(const Duration(milliseconds: 50));
-    if (text == 'Finish setup' ||
-        text == 'Take a quick tour' ||
-        text == 'Go to Home') {
-      // These actions write to storage, which completes on the real clock.
-      await tester.runAsync(() async {
-        await tester.tap(target);
-        await Future<void>.delayed(const Duration(milliseconds: 900));
-      });
-    } else {
-      await tester.tap(target);
-    }
+    await tester.tap(target);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 1200));
   }
 
-  testWidgets('a person finishes setup without an account', (tester) async {
-    var completed = false;
-    await pumpSetup(tester, onComplete: () => completed = true);
+  /// Taps the last button of setup, which writes to storage in real time, and
+  /// waits for Home.
+  Future<void> finishSetup(WidgetTester tester) async {
+    await tester.runAsync(() => tester.tap(find.text('Finish setup')));
+    await waitUntil(tester, () => completed);
+  }
+
+  testWidgets('five taps lead to Home with a focus', (tester) async {
+    await pumpSetup(tester);
 
     await tapText(tester, 'Get started');
-    expect(find.text('Meet Motion Coach'), findsOneWidget);
+    expect(
+      find.text('What would you like to see first on Home?'),
+      findsOneWidget,
+    );
+    await tapText(tester, 'Movement');
     await tapText(tester, 'Continue');
-    expect(find.text('What should we call you?'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'Ada');
-    await tester.pump();
+    await tapText(tester, TermsAgreement.text);
+    await finishSetup(tester);
+
+    expect(singleton.isGuest, isTrue);
+    expect(singleton.firstTime, isFalse);
+    expect(singleton.firstName, isNull);
+    expect(CareFocusStore.shared.first, CareFocus.movement);
+    expect(CareFocusStore.shared.selected, {CareFocus.movement});
+    // Practice offers the goals, and setup leaves none behind.
+    expect(singleton.weeklySpeechExerciseGoal, 0);
+    expect(singleton.weeklyPhysicalExerciseGoal, 0);
+  });
+
+  testWidgets('four taps lead to Home without an answer', (tester) async {
+    await pumpSetup(tester);
+    await tapText(tester, 'Get started');
+    await tapText(tester, 'Skip for now');
+    expect(find.text('Your records stay on this device'), findsOneWidget);
+    await tapText(tester, TermsAgreement.text);
+    await finishSetup(tester);
+
+    expect(singleton.hasProfile, isTrue);
+    expect(CareFocusStore.shared.selected, isEmpty);
+    expect(singleton.weeklyPhysicalExerciseGoal, 0);
+    expect(singleton.weeklySpeechExerciseGoal, 0);
+  });
+
+  testWidgets('nothing is saved before the person agrees', (tester) async {
+    await pumpSetup(tester);
+    await tapText(tester, 'Get started');
+    await tapText(tester, 'Speech');
     await tapText(tester, 'Continue');
 
-    expect(find.text('What would you like to focus on?'), findsOneWidget);
-    await tapText(tester, 'Movement exercises');
-    await tapText(tester, 'Continue');
-
-    expect(find.text('Set your weekly goals'), findsOneWidget);
-    await tester.tap(find.byTooltip('More speech sessions'));
-    await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('5 per week'), findsOneWidget);
-    await tapText(tester, 'Continue');
-
-    // Setup does not end before the person agrees.
     await tapText(tester, 'Finish setup');
     expect(find.text('Check the box to continue.'), findsOneWidget);
+    expect(completed, isFalse);
     expect(LegalAcceptance.shared.hasAcceptedTerms, isFalse);
+    expect(singleton.hasProfile, isFalse);
+    expect(CareFocusStore.shared.selected, isEmpty);
 
     await tapText(tester, 'Read the Terms and Privacy Policy');
     expect(find.text('Terms of Service'), findsOneWidget);
@@ -109,135 +141,96 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tapText(tester, TermsAgreement.text);
-    await tapText(tester, 'Finish setup');
-
-    expect(find.text("You're all set, Ada."), findsOneWidget);
-    await tapText(tester, 'Go to Home');
-
-    expect(completed, isTrue);
-    expect(singleton.isGuest, isTrue);
-    expect(singleton.firstName, 'Ada');
-    expect(singleton.firstTime, isFalse);
-    expect(singleton.weeklySpeechExerciseGoal, 5);
-    expect(singleton.weeklyPhysicalExerciseGoal, 4);
-    expect(CareFocusStore.shared.selected, {CareFocus.movement});
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('parkiwell_main_tutorial_completed_v1'), isTrue);
+    await finishSetup(tester);
+    expect(CareFocusStore.shared.first, CareFocus.speech);
   });
 
-  testWidgets('every question can be skipped', (tester) async {
+  testWidgets('the button to continue waits for a choice in its place', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
     await pumpSetup(tester);
     await tapText(tester, 'Get started');
-    await tapText(tester, 'Continue');
-    await tapText(tester, 'Skip for now');
-    expect(find.text('What would you like to focus on?'), findsOneWidget);
-    await tapText(tester, 'Continue');
-    await tapText(tester, 'Continue');
-    await tapText(tester, TermsAgreement.text);
-    await tapText(tester, 'Finish setup');
+    final button = find.widgetWithText(ModernButton, 'Continue');
+    final place = tester.getRect(button);
+    final skip = tester.getRect(find.text('Skip for now'));
+    expect(button.hitTestable(), findsNothing);
+    expect(find.semantics.byLabel('Continue'), findsNothing);
 
-    expect(find.text("You're all set."), findsOneWidget);
-    expect(singleton.hasProfile, isTrue);
-    expect(singleton.firstName, isNull);
+    await tapText(tester, 'Symptoms');
+    expect(button.hitTestable(), findsOneWidget);
+    expect(find.semantics.byLabel('Continue'), findsOneWidget);
+    expect(tester.getRect(button), place);
+    expect(tester.getRect(find.text('Skip for now')), skip);
+    handle.dispose();
   });
 
-  testWidgets('the tour starts only when asked for', (tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'parkiwell_main_tutorial_completed_v1': true,
-    });
+  testWidgets('skipping drops a choice made before', (tester) async {
     await pumpSetup(tester);
     await tapText(tester, 'Get started');
-    await tapText(tester, 'Continue');
+    await tapText(tester, 'Symptoms');
     await tapText(tester, 'Skip for now');
-    await tapText(tester, 'Continue');
-    await tapText(tester, 'Continue');
     await tapText(tester, TermsAgreement.text);
-    await tapText(tester, 'Finish setup');
-    await tapText(tester, 'Take a quick tour');
-
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('parkiwell_main_tutorial_completed_v1'), isNull);
+    await finishSetup(tester);
+    expect(CareFocusStore.shared.selected, isEmpty);
   });
 
-  testWidgets('skipping the name question drops a name typed before', (
+  testWidgets('back returns to the question with its answer', (tester) async {
+    await pumpSetup(tester);
+    await tapText(tester, 'Get started');
+    await tapText(tester, 'Medications');
+    await tapText(tester, 'Continue');
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(
+      find.text('What would you like to see first on Home?'),
+      findsOneWidget,
+    );
+    ChoiceTile tile(String label) =>
+        tester.widget(find.widgetWithText(ChoiceTile, label));
+    expect(tile('Medications').selected, isTrue);
+    expect(tile('Speech').selected, isFalse);
+  });
+
+  testWidgets('a screen reader hears the logo on the welcome only', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final logo = find.semantics.byLabel(RegExp(r'^ParkiWell( logo)?$'));
+    await pumpSetup(tester);
+    expect(logo, findsOneWidget);
+    await tapText(tester, 'Get started');
+    expect(find.byType(Logo3D), findsOneWidget);
+    expect(logo, findsNothing);
+    handle.dispose();
+  });
+
+  testWidgets('the account page of setup uses the height above the keyboard', (
     tester,
   ) async {
     await pumpSetup(tester);
-    await tapText(tester, 'Get started');
-    await tapText(tester, 'Continue');
-    expect(find.text('First name (optional)'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'Ada');
+    await tapText(tester, 'I already have an account');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
+    addTearDown(tester.view.reset);
     await tester.pump();
-    await tapText(tester, 'Skip for now');
-    await tester.tap(find.byTooltip('Go back'));
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pump(const Duration(milliseconds: 600));
-
-    expect(find.text('Ada'), findsNothing);
-  });
-
-  testWidgets('a goal of zero reads as no goal and cannot go lower', (
-    tester,
-  ) async {
-    singleton.weeklyPhysicalExerciseGoal = 1;
-    await pumpSetup(tester);
-    await tapText(tester, 'Get started');
-    await tapText(tester, 'Continue');
-    await tapText(tester, 'Skip for now');
-    await tapText(tester, 'Continue');
-    await tester.tap(find.byTooltip('Fewer movement sessions'));
-    await tester.pump(const Duration(milliseconds: 600));
-
-    expect(find.text('No goal'), findsOneWidget);
-    final fewer = tester.widget<IconButton>(
-      find.ancestor(
-        of: find.byTooltip('Fewer movement sessions'),
-        matching: find.byType(IconButton),
+    await tester.pump(const Duration(seconds: 1));
+    final page = tester.getRect(
+      find.descendant(
+        of: find.byType(AccountScreen),
+        matching: find.byType(PageScroll),
       ),
     );
-    expect(fewer.onPressed, isNull);
-  });
-
-  testWidgets('skipping priorities and goals saves none', (tester) async {
-    await pumpSetup(tester);
-    await tapText(tester, 'Get started');
-    await tapText(tester, 'Continue');
-    await tapText(tester, 'Skip for now');
-    await tapText(tester, 'Movement exercises');
-    await tapText(tester, 'Skip for now');
-    expect(find.text('Set your weekly goals'), findsOneWidget);
-    await tapText(tester, 'Skip for now');
-    await tapText(tester, TermsAgreement.text);
-    await tapText(tester, 'Finish setup');
-
-    expect(CareFocusStore.shared.selected, isEmpty);
-    expect(singleton.weeklyPhysicalExerciseGoal, 0);
-    expect(singleton.weeklySpeechExerciseGoal, 0);
-  });
-
-  testWidgets('back returns to the previous question with its answer', (
-    tester,
-  ) async {
-    await pumpSetup(tester);
-    await tapText(tester, 'Get started');
-    await tapText(tester, 'Continue');
-    await tester.enterText(find.byType(TextField), 'Ada');
-    await tester.pump();
-    await tapText(tester, 'Continue');
-    await tester.tap(find.byTooltip('Go back'));
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pump(const Duration(milliseconds: 600));
-
-    expect(find.text('What should we call you?'), findsOneWidget);
-    expect(find.text('Ada'), findsOneWidget);
+    expect(page.bottom, 874 - 300);
   });
 
   testWidgets('an existing member can go straight to sign in', (tester) async {
     await pumpSetup(tester);
     await tapText(tester, 'I already have an account');
-    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.widgetWithText(AppTopBar, 'Sign in'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Go back'));
+    await tester.tap(find.byTooltip('Back'));
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 1500));
     expect(find.text('Get started'), findsOneWidget);
@@ -278,28 +271,80 @@ void main() {
       await pumpSetup(tester, size: size, textScale: scale, reduceMotion: true);
       expect(tester.takeException(), isNull, reason: 'welcome');
       for (final (action, next) in <(String, String)>[
-        ('Get started', 'Meet Motion Coach'),
-        ('Continue', 'What should we call you?'),
-        ('Skip for now', 'What would you like to focus on?'),
-        ('Continue', 'Set your weekly goals'),
+        ('Get started', 'What would you like to see first on Home?'),
         ('Continue', 'Your records stay on this device'),
-        ('Finish setup', "You're all set."),
       ]) {
-        if (action == 'Finish setup') {
-          await tapText(tester, TermsAgreement.text);
-        }
+        if (action == 'Continue') await tapText(tester, 'Movement');
         await tapText(tester, action);
         expect(tester.takeException(), isNull, reason: next);
         expect(find.text(next), findsOneWidget);
         // The heading is in view when the stage opens, and so is the button.
         final heading = tester.getRect(find.text(next));
         expect(heading.top, inInclusiveRange(0, size.height), reason: next);
+        // Without a choice, the first stage offers only the way around it.
         expect(
-          find.byType(ModernButton).hitTestable(),
+          action == 'Continue'
+              ? find.byType(ModernButton).hitTestable()
+              : find.text('Skip for now').hitTestable(),
           findsWidgets,
           reason: next,
         );
       }
     });
   }
+
+  group('with the real font', () {
+    setUpAll(loadAppFont);
+
+    for (final size in const [Size(320, 568), Size(375, 667), Size(402, 874)]) {
+      for (final scale in [1.0, 1.12, 1.24, 1.35, 3.12]) {
+        testWidgets('the mark and the cloth leave the words free, '
+            '${size.width.round()} at $scale', (tester) async {
+          Future<void> check(String title, String description) async {
+            await tester.pump(const Duration(seconds: 2));
+            final words = tester.getRect(find.text(title));
+            expect(
+              tester.getRect(find.byType(Logo3D)).overlaps(words),
+              isFalse,
+              reason: '"$title" is free of the mark',
+            );
+            if (find.byType(SetupRecordsVault).evaluate().isEmpty) {
+              final cloth = tester.widget<SilkBackdrop>(
+                find.byType(SilkBackdrop),
+              );
+              // A title is large enough to read on the edge of the cloth, and
+              // the text under it is not.
+              expect(
+                cloth.horizon * size.height,
+                lessThanOrEqualTo(
+                  tester.getTopLeft(find.textContaining(description)).dy,
+                ),
+                reason: '"$description" is free of the cloth',
+              );
+            }
+          }
+
+          // The box is taller than a small screen at the largest text.
+          await tester.runAsync(LegalAcceptance.shared.acceptTerms);
+          await pumpSetup(
+            tester,
+            size: size,
+            textScale: scale,
+            statusBar: size.width > 400 ? 59 : 20,
+          );
+          await check('Welcome to ParkiWell', 'Keep track of your medications');
+          await tapText(tester, 'Get started');
+          await check(
+            'What would you like to see first on Home?',
+            'You can change this later',
+          );
+          await tapText(tester, 'Skip for now');
+          await check(
+            'Your records stay on this device',
+            'Your records are encrypted',
+          );
+        });
+      }
+    }
+  });
 }

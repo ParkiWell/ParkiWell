@@ -4,17 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/content_filter.dart';
-import '../settings/friendly_dates.dart' show counted;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
+import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/empty_state.dart';
-import '../widgets/modern_button.dart' show buttonTextScaler;
+import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 import 'community_feed_controller.dart';
 import 'community_models.dart';
 import 'community_post_actions.dart';
+import 'community_resources.dart';
 import 'community_widgets.dart';
 
 /// Opens the comments of [post] and loads them in place.
@@ -24,10 +27,8 @@ Future<void> showCommentsSheet(
   CommunityPost post,
 ) {
   HapticUtils.lightImpact();
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     builder: (_) => _CommentsSheet(feed: feed, post: post),
   );
 }
@@ -45,7 +46,7 @@ class _CommentsSheet extends StatefulWidget {
 class _CommentsSheetState extends State<_CommentsSheet> {
   static const int _maxLength = ContentModerationService.maxContentLength;
 
-  late final _draftKey = 'comment:${widget.post.id}';
+  late final _draftKey = commentDraft(widget.post);
   late final _controller = TextEditingController(
     text: widget.feed.singleton.communityDraft(_draftKey),
   );
@@ -63,9 +64,10 @@ class _CommentsSheetState extends State<_CommentsSheet> {
   bool _isSending = false;
   String? _error;
 
-  /// Crisis support for the author of the last comment. It stays in the
-  /// sheet, because a SnackBar would show on the page the sheet covers.
+  /// Crisis support for the author of a comment. It stays in the sheet,
+  /// because a SnackBar would show on the page the sheet covers.
   String? _support;
+  bool _hasNoPhone = false;
 
   @override
   void initState() {
@@ -86,6 +88,8 @@ class _CommentsSheetState extends State<_CommentsSheet> {
   @override
   void dispose() {
     _keepDraft();
+    // The feed cannot rebuild while this sheet is taken out of the tree.
+    scheduleMicrotask(widget.feed.noteDrafts);
     _lifecycle.dispose();
     _controller.dispose();
     super.dispose();
@@ -146,8 +150,13 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     setState(() {
       _isSending = false;
       _error = error;
-      _support = support;
+      _support = support ?? _support;
     });
+  }
+
+  Future<void> _callCrisisLine() async {
+    final called = await callCrisisLine();
+    if (mounted) setState(() => _hasNoPhone = !called);
   }
 
   @override
@@ -173,6 +182,10 @@ class _CommentsSheetState extends State<_CommentsSheet> {
             ),
             const SizedBox(height: 8),
           ],
+          if (_displayName case final name? when !usesLargeText(context)) ...[
+            MemberName(name, prefix: 'Commenting as'),
+            const SizedBox(height: AppSpace.s2),
+          ],
           TextField(
             controller: _controller,
             minLines: 1,
@@ -180,17 +193,17 @@ class _CommentsSheetState extends State<_CommentsSheet> {
             maxLines: usesLargeText(context) ? 2 : 3,
             textCapitalization: TextCapitalization.sentences,
             style: textTheme.bodyLarge,
+            // Large text makes the whole sheet scroll. The button then comes
+            // to rest above the keyboard together with the field.
+            scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 104),
             // Pasted text over the limit stays whole, so nothing is lost
             // without a word.
             maxLength: _maxLength,
             maxLengthEnforcement: MaxLengthEnforcement.none,
             buildCounter: _buildCounter,
             decoration: InputDecoration(
-              // Large text has no room for the name inside the field.
-              labelText: switch (_displayName) {
-                final name? when !usesLargeText(context) => 'Comment as $name',
-                _ => 'Comment',
-              },
+              // The label has one line, and large text cuts a longer one off.
+              labelText: usesLargeText(context) ? 'Comment' : 'Write a comment',
             ),
           ),
           const SizedBox(height: 12),
@@ -266,9 +279,25 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                 color: context.colors.surfaceVariant,
                 borderRadius: BorderRadius.circular(AppRadius.control),
               ),
-              child: Text(
-                support,
-                style: Theme.of(context).textTheme.bodyLarge,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(support, style: Theme.of(context).textTheme.bodyLarge),
+                  const SizedBox(height: AppSpace.s4),
+                  ModernButton(
+                    text: callCrisisLineLabel,
+                    icon: AppIcons.call,
+                    isOutlined: true,
+                    onPressed: _callCrisisLine,
+                  ),
+                  if (_hasNoPhone) ...[
+                    const SizedBox(height: AppSpace.s3),
+                    Text(
+                      noPhoneForCrisisLine,
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                  ],
+                ],
               ),
             ),
           ),
@@ -395,12 +424,17 @@ class _CommentRow extends StatelessWidget {
         ),
         PopupMenuButton<VoidCallback>(
           tooltip: 'Comment options',
-          icon: Icon(AppIcons.more, color: context.colors.textSecondary),
+          icon: Icon(
+            AppIcons.more,
+            size: scaledIconSize(context, 24),
+            color: context.colors.textSecondary,
+          ),
           constraints: const BoxConstraints(minWidth: 220),
           onSelected: (action) => action(),
           itemBuilder: (_) => [
             if (feed.isOwnComment(comment))
               PopupMenuItem(
+                padding: AppSpace.menuItem,
                 value: onDelete,
                 height: AppSpace.control,
                 child: Text(
@@ -412,11 +446,13 @@ class _CommentRow extends StatelessWidget {
               )
             else ...[
               PopupMenuItem(
+                padding: AppSpace.menuItem,
                 value: () => reportComment(context, feed, comment),
                 height: AppSpace.control,
                 child: Text('Report comment', style: textTheme.bodyLarge),
               ),
               PopupMenuItem(
+                padding: AppSpace.menuItem,
                 value: onBlock,
                 height: AppSpace.control,
                 child: Text('Block member', style: textTheme.bodyLarge),

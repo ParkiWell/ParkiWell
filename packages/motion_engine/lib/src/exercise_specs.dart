@@ -1,10 +1,8 @@
 /// Declarative exercise specifications and per-frame feature computation.
 ///
-/// Mirrors `motion_coach_cv.exercises` in the Python reference engine: every
-/// exercise is data only (angle triples over the 33-landmark topology plus
-/// derived pair features), and the live engine consumes specifications
-/// without any per-exercise code. Parity is enforced by the shared golden
-/// fixtures.
+/// Every exercise is data: angles over the 33-landmark topology, the sides they
+/// belong to, and the smallest range that counts. The live coach and the report
+/// read the same definitions.
 library;
 
 import 'dart:math' as math;
@@ -51,32 +49,21 @@ final class PairFeatureDefinition extends FeatureDefinition {
   final String secondInput;
 }
 
-final class ExerciseCueTexts {
-  const ExerciseCueTexts({
-    required this.amplitude,
-    this.tempo = 'Keep a steady, comfortable pace.',
-    this.smoothness = 'Try one smooth, easy movement.',
-    this.positive = 'Repetition counted.',
-  });
-
-  final String amplitude;
-  final String tempo;
-  final String smoothness;
-  final String positive;
-}
-
 final class ExerciseSpec {
   ExerciseSpec({
     required this.exerciseId,
     required this.displayName,
-    required this.instruction,
     required this.posture,
     required this.features,
     required this.primarySignal,
     required this.laterality,
     required this.requiredLandmarks,
-    required this.cues,
+    required this.minimumExcursionDeg,
+    required this.amplitudeCue,
     this.sideFeatures,
+    this.directionSignal,
+    this.restIsLowest = true,
+    this.comparesTop = true,
   }) {
     if (!features.containsKey(primarySignal)) {
       throw ArgumentError('primary signal $primarySignal is not defined');
@@ -85,6 +72,9 @@ final class ExerciseSpec {
       if (sideFeatures != null) {
         throw ArgumentError('side features require a sided laterality');
       }
+      if (!features.containsKey(directionSignal)) {
+        throw ArgumentError('laterality none requires a direction signal');
+      }
     } else if (sideFeatures == null || sideFeatures!.length != 2) {
       throw ArgumentError('laterality $laterality requires two side features');
     }
@@ -92,42 +82,39 @@ final class ExerciseSpec {
 
   final String exerciseId;
   final String displayName;
-  final String instruction;
   final ExercisePosture posture;
   final Map<String, FeatureDefinition> features;
   final String primarySignal;
   final ExerciseLaterality laterality;
   final List<String> requiredLandmarks;
-  final ExerciseCueTexts cues;
+
+  /// Smallest range that counts as a repetition, in degrees of the main angle.
+  ///
+  /// It stays above what the pose model reports for a person who keeps still,
+  /// and does not depend on the range of the reference.
+  final double minimumExcursionDeg;
+
+  /// Asks for a larger movement, only if it is comfortable.
+  final String amplitudeCue;
   final List<String>? sideFeatures;
+
+  /// The main angle with a sign, for exercises that go to one side and then to
+  /// the other. Positive is toward the person's left.
+  final String? directionSignal;
+
+  /// Whether no part of the exercise is lower than its resting position. A foot
+  /// or a thigh can also move the opposite way.
+  final bool restIsLowest;
+
+  /// Whether the farthest angle can be compared with the reference. The angle of
+  /// a foot depends on the shoe, so only its change can.
+  final bool comparesTop;
 }
 
-/// Evaluate every feature of [spec] across a pose stream, one series per
-/// feature. Mirrors the Python engine's vectorized `compute_features`; the
-/// per-frame math is shared with the live path so offline and live analysis
-/// can never disagree about what an angle means.
-Map<String, List<double>> computeFeatures(
-  PoseStream stream,
-  ExerciseSpec spec,
-) {
-  final Map<String, List<double>> series = <String, List<double>>{
-    for (final String name in spec.features.keys) name: <double>[],
-  };
-  for (final PoseFrame frame in stream.frames) {
-    final Map<String, double> values = computeFrameFeatures(
-      frame.landmarks,
-      spec,
-    );
-    for (final String name in spec.features.keys) {
-      series[name]!.add(values[name] ?? double.nan);
-    }
-  }
-  return series;
-}
-
-/// Per-frame feature evaluation; missing data propagates as NaN exactly like
-/// the Python engine (`bilateral_mean`/`pair_max` are valid only when both
-/// sides are valid).
+/// Evaluate every feature of [spec] for one frame.
+///
+/// A missing landmark gives NaN, and a pair is known only when both of its
+/// sides are.
 Map<String, double> computeFrameFeatures(
   List<PoseLandmark>? points,
   ExerciseSpec spec,
@@ -160,10 +147,9 @@ Map<String, double> computeFrameFeatures(
       case _AnkleLiftFeature():
         computed[entry.key] = definition.evaluate(points);
       case _TorsoTurnFeature():
-        final Vector3? hips = _horizontalAxis(points, 'hip');
-        final Vector3? shoulders = _horizontalAxis(points, 'shoulder');
-        computed[entry.key] =
-            jointAngle(hips, const Vector3(0, 0, 0), shoulders);
+        computed[entry.key] = definition.evaluate(points);
+      case _TorsoLeanFeature():
+        computed[entry.key] = definition.evaluate(points);
       case _BackwardThighFeature(:final side):
         final Vector3? hip = _resolvePoint('${side}_hip', points, null);
         final Vector3? knee = _resolvePoint('${side}_knee', points, null);
@@ -180,7 +166,7 @@ Map<String, double> computeFrameFeatures(
               width;
           computed[entry.key] = width < 1e-5 || thigh.y <= 0
               ? double.nan
-              : math.max(0, math.atan2(depth, thigh.y) * 180 / math.pi);
+              : math.atan2(depth, thigh.y) * 180 / math.pi;
         }
     }
   }
@@ -262,9 +248,6 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
   'seated_bilateral_lateral_arm_raise': ExerciseSpec(
     exerciseId: 'seated_bilateral_lateral_arm_raise',
     displayName: 'Seated bilateral lateral arm raise',
-    instruction:
-        'Sitting tall, raise both arms out to the sides, then lower them '
-        'slowly.',
     posture: ExercisePosture.seated,
     features: _armFeatures(_MovementPlane.frontal),
     primarySignal: 'arm_elevation_mean',
@@ -278,16 +261,12 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
       'left_hip',
       'right_hip',
     ],
-    cues: const ExerciseCueTexts(
-      amplitude: 'Raise your arms a little higher, if comfortable.',
-    ),
+    minimumExcursionDeg: 10,
+    amplitudeCue: 'Raise your arms a little higher, if comfortable.',
   ),
   'seated_bilateral_forward_reach': ExerciseSpec(
     exerciseId: 'seated_bilateral_forward_reach',
     displayName: 'Seated bilateral forward reach',
-    instruction:
-        'Sitting tall, reach both arms forward and up, then bring them back '
-        'down.',
     posture: ExercisePosture.seated,
     features: _armFeatures(_MovementPlane.sagittal),
     primarySignal: 'arm_elevation_mean',
@@ -301,16 +280,12 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
       'left_hip',
       'right_hip',
     ],
-    cues: const ExerciseCueTexts(
-      amplitude: 'Reach a little farther, if comfortable.',
-    ),
+    minimumExcursionDeg: 12,
+    amplitudeCue: 'Reach a little farther, if comfortable.',
   ),
   'seated_bilateral_elbow_flexion': ExerciseSpec(
     exerciseId: 'seated_bilateral_elbow_flexion',
     displayName: 'Seated bilateral elbow bends',
-    instruction:
-        'With arms at your sides, bend both elbows to bring your hands up, '
-        'then lower.',
     posture: ExercisePosture.seated,
     features: <String, FeatureDefinition>{
       'elbow_flexion_l': const AngleFeatureDefinition(
@@ -347,16 +322,12 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
       'left_wrist',
       'right_wrist',
     ],
-    cues: const ExerciseCueTexts(
-      amplitude: 'Bring your hands a little higher, if comfortable.',
-    ),
+    minimumExcursionDeg: 12,
+    amplitudeCue: 'Bring your hands a little higher, if comfortable.',
   ),
   'seated_alternating_march': ExerciseSpec(
     exerciseId: 'seated_alternating_march',
     displayName: 'Seated alternating march',
-    instruction:
-        'Sitting tall, lift one knee at a time as if marching, alternating '
-        'sides.',
     posture: ExercisePosture.seated,
     features: <String, FeatureDefinition>{
       'hip_flexion_l': const _PlanarAngleFeature(
@@ -397,16 +368,12 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
       'left_knee',
       'right_knee',
     ],
-    cues: const ExerciseCueTexts(
-      amplitude: 'Lift your knees a little higher, if comfortable.',
-    ),
+    minimumExcursionDeg: 14,
+    amplitudeCue: 'Lift your knees a little higher, if comfortable.',
   ),
   'sit_to_stand': ExerciseSpec(
     exerciseId: 'sit_to_stand',
     displayName: 'Sit to stand',
-    instruction:
-        'From sitting, stand up fully, then lower yourself back down with '
-        'control.',
     posture: ExercisePosture.standing,
     features: <String, FeatureDefinition>{
       'knee_extension_l': const AngleFeatureDefinition(
@@ -441,16 +408,12 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
       'left_ankle',
       'right_ankle',
     ],
-    cues: const ExerciseCueTexts(
-      amplitude: 'Stand up a little taller, if comfortable.',
-    ),
+    minimumExcursionDeg: 17,
+    amplitudeCue: 'Stand up a little taller, if comfortable.',
   ),
   'seated_lateral_trunk_lean': ExerciseSpec(
     exerciseId: 'seated_lateral_trunk_lean',
     displayName: 'Seated side lean',
-    instruction:
-        'Sitting tall, lean gently to one side, return upright, then lean to '
-        'the other.',
     posture: ExercisePosture.seated,
     features: <String, FeatureDefinition>{
       'trunk_lean': const _PlanarAngleFeature(
@@ -460,8 +423,10 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
         axisLandmark: 'hip',
         plane: _MovementPlane.frontal,
       ),
+      'lean_left': const _TorsoLeanFeature(),
     },
     primarySignal: 'trunk_lean',
+    directionSignal: 'lean_left',
     laterality: ExerciseLaterality.none,
     requiredLandmarks: const <String>[
       'left_shoulder',
@@ -469,16 +434,13 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
       'left_hip',
       'right_hip',
     ],
-    cues: const ExerciseCueTexts(
-      amplitude: 'Lean a little farther, if comfortable.',
-    ),
+    minimumExcursionDeg: 5,
+    restIsLowest: false,
+    amplitudeCue: 'Lean a little farther, if comfortable.',
   ),
   'standing_hip_flexion': ExerciseSpec(
     exerciseId: 'standing_hip_flexion',
     displayName: 'Standing knee raise',
-    instruction:
-        'Holding a stable chair, lift one knee toward hip height, lower it, '
-        'then lift the other.',
     posture: ExercisePosture.standing,
     features: <String, FeatureDefinition>{
       'hip_flexion_l': const _PlanarAngleFeature(
@@ -519,16 +481,12 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
       'left_knee',
       'right_knee',
     ],
-    cues: const ExerciseCueTexts(
-      amplitude: 'Lift your knee a little higher, if comfortable.',
-    ),
+    minimumExcursionDeg: 14,
+    amplitudeCue: 'Lift your knee a little higher, if comfortable.',
   ),
   'standing_knee_flexion': ExerciseSpec(
     exerciseId: 'standing_knee_flexion',
     displayName: 'Standing leg curl',
-    instruction:
-        'Holding a stable chair, bend one knee to bring your heel toward '
-        'your seat, lower it, then switch legs.',
     posture: ExercisePosture.standing,
     features: <String, FeatureDefinition>{
       'knee_flexion_l': const AngleFeatureDefinition(
@@ -565,16 +523,12 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
       'left_ankle',
       'right_ankle',
     ],
-    cues: const ExerciseCueTexts(
-      amplitude: 'Bring your heel a little higher, if comfortable.',
-    ),
+    minimumExcursionDeg: 14,
+    amplitudeCue: 'Bring your heel a little higher, if comfortable.',
   ),
   'standing_side_leg_raise': ExerciseSpec(
     exerciseId: 'standing_side_leg_raise',
     displayName: 'Standing side leg raise',
-    instruction:
-        'Holding a stable chair, lift one leg out to the side with the knee '
-        'straight, lower it, then switch legs.',
     posture: ExercisePosture.standing,
     features: <String, FeatureDefinition>{
       'hip_abduction_l': const _PlanarAngleFeature(
@@ -615,16 +569,12 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
       'left_ankle',
       'right_ankle',
     ],
-    cues: const ExerciseCueTexts(
-      amplitude: 'Lift your leg a little farther out, if comfortable.',
-    ),
+    minimumExcursionDeg: 6,
+    amplitudeCue: 'Lift your leg a little farther out, if comfortable.',
   ),
   'standing_heel_raise': ExerciseSpec(
     exerciseId: 'standing_heel_raise',
     displayName: 'Standing heel raises',
-    instruction:
-        'Holding a stable chair, rise slowly onto the balls of both feet, '
-        'then lower your heels with control.',
     posture: ExercisePosture.standing,
     features: <String, FeatureDefinition>{
       'plantar_flexion_l': const AngleFeatureDefinition(
@@ -659,9 +609,10 @@ final Map<String, ExerciseSpec> exerciseRegistry = <String, ExerciseSpec>{
       'left_foot_index',
       'right_foot_index',
     ],
-    cues: const ExerciseCueTexts(
-      amplitude: 'Rise a little higher on your toes, if comfortable.',
-    ),
+    minimumExcursionDeg: 6,
+    restIsLowest: false,
+    comparesTop: false,
+    amplitudeCue: 'Rise a little higher on your toes, if comfortable.',
   ),
   ..._expandedExercises,
 };

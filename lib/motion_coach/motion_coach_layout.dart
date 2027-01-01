@@ -22,6 +22,9 @@ const Color motionStageBlue = Color(0xFF0D2A6B);
 /// Marks what is being measured: the joints, the ring, and praise.
 const Color motionFollow = Color(0xFF5CE1E6);
 
+/// The frame of the picture while the coach cannot see enough of the person.
+const Color motionLost = Color(0xFFFFB347);
+
 /// An action on [motionNight] that loses something.
 const Color motionDanger = Color(0xFFFF8A8A);
 
@@ -149,18 +152,32 @@ class MotionCameraBackdrop extends StatelessWidget {
   }
 }
 
-/// Size of the words a person reads from across the room.
-///
-/// It starts far above body text, so the text size setting adds at most a
-/// fifth. Growing further would cut a six-word sentence short.
-double motionHeadlineSize(BuildContext context) {
-  final Size screen = MediaQuery.sizeOf(context);
-  final double base = screen.shortestSide >= 600
-      ? 46
-      : screen.width < 360
-      ? 30
-      : 34;
-  return MediaQuery.textScalerOf(context).scale(base).clamp(base, base * 1.2);
+/// Sizes of a live session, which is seen from 2 to 3 meters away.
+@immutable
+class MotionLiveSizes {
+  const MotionLiveSizes._({required this.message, required this.row});
+
+  factory MotionLiveSizes.of(Size page) {
+    // Beside the picture, the words have the whole height for themselves.
+    if (page.width > page.height) {
+      final double height = math.min(page.height, 640) - 40;
+      return MotionLiveSizes._(message: height * 0.38, row: height * 0.58);
+    }
+    if (page.width >= 600 && page.height >= 900) {
+      return const MotionLiveSizes._(message: 164, row: 280);
+    }
+    if (page.height >= 740) {
+      return const MotionLiveSizes._(message: 136, row: 196);
+    }
+    if (page.height >= 620) {
+      return const MotionLiveSizes._(message: 108, row: 166);
+    }
+    return const MotionLiveSizes._(message: 84, row: 132);
+  }
+
+  /// Height of the message, and of the row with the count and the figure.
+  final double message;
+  final double row;
 }
 
 /// Shows [text] whole in the space it gets, at [maximumSize] or smaller.
@@ -173,26 +190,32 @@ class MotionFittedText extends StatelessWidget {
     super.key,
     required this.maximumSize,
     required this.style,
-    this.textAlign,
+    this.lineHeight = 1.12,
   });
 
   final String text;
   final double maximumSize;
   final TextStyle style;
-  final TextAlign? textAlign;
+  final double lineHeight;
 
-  static const double _minimumSize = 18;
+  static const double _minimumSize = 16;
 
   @override
   Widget build(BuildContext context) {
     final TextStyle base = DefaultTextStyle.of(context).style.merge(style);
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        TextStyle sized = base.copyWith(
-          fontSize: maximumSize,
-          height: 1.12,
-          letterSpacing: -0.4,
+        TextStyle at(double size) => base.copyWith(
+          fontSize: size,
+          height: lineHeight,
+          // Large letters look too far apart at the spacing of small ones.
+          letterSpacing: size > 50
+              ? -1.6
+              : size > 24
+              ? -0.4
+              : 0,
         );
+        TextStyle sized = at(maximumSize);
         final TextPainter painter = TextPainter(
           textDirection: Directionality.of(context),
         );
@@ -206,15 +229,10 @@ class MotionFittedText extends StatelessWidget {
               painter.minIntrinsicWidth <= constraints.maxWidth;
           if (fits || size <= _minimumSize) break;
           size -= 2;
-          sized = sized.copyWith(fontSize: size);
+          sized = at(size);
         }
         painter.dispose();
-        return Text(
-          text,
-          style: sized,
-          textAlign: textAlign,
-          textScaler: TextScaler.noScaling,
-        );
+        return Text(text, style: sized, textScaler: TextScaler.noScaling);
       },
     );
   }
@@ -240,52 +258,31 @@ class MotionRoundButton extends StatelessWidget {
   static const double size = 60;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: label,
-    child: Material(
-      color: color,
-      shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onPressed == null
-            ? null
-            : () {
-                HapticUtils.lightImpact();
-                onPressed!();
-              },
-        child: SizedBox.square(
-          dimension: dimension,
-          child: Icon(icon, color: Colors.white, size: dimension * 0.44),
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    enabled: onPressed != null,
+    label: label,
+    child: Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Material(
+        color: color,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed == null
+              ? null
+              : () {
+                  HapticUtils.lightImpact();
+                  onPressed!();
+                },
+          child: SizedBox.square(
+            dimension: dimension,
+            child: Icon(icon, color: Colors.white, size: dimension * 0.44),
+          ),
         ),
       ),
     ),
   );
-}
-
-/// One per-movement measurement in a results list.
-class MotionEvidenceChip extends StatelessWidget {
-  const MotionEvidenceChip({super.key, required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(AppRadius.chip),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: colors.textPrimary,
-            fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-          ),
-        ),
-      ),
-    );
-  }
 }

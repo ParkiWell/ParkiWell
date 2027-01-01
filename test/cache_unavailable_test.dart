@@ -13,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
-import 'account_fixture.dart';
+import 'stores.dart';
 
 /// A launch at which the device cannot give out the encryption key. The
 /// records are intact, and the next save must not replace them.
@@ -93,9 +93,10 @@ void main() {
     await openExport();
     expect(notice, findsOneWidget);
     await tester.ensureVisible(find.text('Export a backup file first'));
+    await tester.pump();
     await tester.tap(find.text('Export a backup file first'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('are not in the file'), findsOneWidget);
+    expect(find.textContaining("won't be in the file"), findsOneWidget);
   });
 
   test('a text counts as set aside only once the device has it', () async {

@@ -17,22 +17,21 @@ const double kSettingsMaxWidth = 640;
 class SettingsScroll extends StatelessWidget {
   final List<Widget> children;
 
-  const SettingsScroll({super.key, required this.children});
+  /// True for a tab, whose first child is a [TabTitle].
+  final bool isTab;
+
+  const SettingsScroll({super.key, required this.children, this.isTab = false});
 
   @override
   Widget build(BuildContext context) {
-    // The Builder is below AppPage, where the MediaQuery padding includes
-    // the floating top bar.
-    return Builder(
-      builder: (context) => SingleChildScrollView(
-        padding: pagePadding(context),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: kSettingsMaxWidth),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
-            ),
+    return PageScroll(
+      padding: isTab ? pagePadding(context, top: 0) : null,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: kSettingsMaxWidth),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
           ),
         ),
       ),
@@ -45,7 +44,9 @@ class ValueRow extends StatelessWidget {
   final String title;
   final String? subtitle;
   final String? value;
-  final Widget? trailing;
+
+  /// True for the way to a page that deletes records. The page asks first.
+  final bool isDestructive;
   final VoidCallback onTap;
 
   const ValueRow({
@@ -54,7 +55,7 @@ class ValueRow extends StatelessWidget {
     required this.onTap,
     this.subtitle,
     this.value,
-    this.trailing,
+    this.isDestructive = false,
   });
 
   @override
@@ -69,7 +70,7 @@ class ValueRow extends StatelessWidget {
           title: title,
           subtitle: stacked ? [value, ?subtitle].join('\n') : subtitle,
           value: stacked ? null : value,
-          trailing: trailing,
+          destructive: isDestructive,
           onTap: () {
             HapticUtils.lightImpact();
             onTap();
@@ -82,6 +83,9 @@ class ValueRow extends StatelessWidget {
 
 /// A row whose whole surface toggles [value]. A null [onChanged] disables
 /// the row and its switch together.
+///
+/// At large text the switch is between the title and the explanation, which can
+/// fill a screen by itself.
 class SwitchRow extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -108,30 +112,14 @@ class SwitchRow extends StatelessWidget {
       value: value,
       onChanged: onChanged == null ? null : change,
     );
-    final row = GroupedRow(
-      title: title,
-      subtitle: subtitle,
-      onTap: onChanged == null ? null : () => change(!value),
-      chevron: false,
-      trailing: usesLargeText(context) ? null : toggle,
-    );
-    if (!usesLargeText(context)) return MergeSemantics(child: row);
-    // Large text needs the full width, so the switch moves below it.
+    final onTap = onChanged == null ? null : () => change(!value);
     return MergeSemantics(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          row,
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.card,
-              0,
-              AppSpace.card,
-              AppSpace.s4,
-            ),
-            child: toggle,
-          ),
-        ],
+      child: GroupedRow(
+        title: title,
+        subtitle: subtitle,
+        onTap: onTap,
+        chevron: false,
+        trailing: toggle,
       ),
     );
   }
@@ -158,6 +146,7 @@ class SettingsNotice extends StatelessWidget {
     lines: [body],
     tone: StatusTone.attention,
     isLive: true,
+    leadsWithActions: true,
     actions: [
       if (actionLabel != null)
         ModernButton(
@@ -176,10 +165,7 @@ class SettingsHeading extends StatelessWidget {
   const SettingsHeading(this.title, {super.key});
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
-    child: SectionHeading(title: title),
-  );
+  Widget build(BuildContext context) => SectionHeading(title: title);
 }
 
 /// An explanation set straight on the page, above the controls it is about.
@@ -189,14 +175,11 @@ class SettingsText extends StatelessWidget {
   const SettingsText(this.text, {super.key});
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
-    child: Text(
-      text,
-      style: Theme.of(
-        context,
-      ).textTheme.bodyLarge?.copyWith(color: context.colors.textSecondary),
-    ),
+  Widget build(BuildContext context) => Text(
+    text,
+    style: Theme.of(
+      context,
+    ).textTheme.bodyLarge?.copyWith(color: context.colors.textSecondary),
   );
 }
 

@@ -63,10 +63,6 @@ class _AppearancePageState extends State<AppearancePage> {
       title: 'Appearance',
       body: SettingsScroll(
         children: [
-          const SettingsText(
-            "Choose a theme, or match your device's appearance setting.",
-          ),
-          const SizedBox(height: AppSpace.s6),
           if (stacked)
             for (var i = 0; i < tiles.length; i++) ...[
               if (i > 0) const SizedBox(height: AppSpace.tight),
@@ -74,6 +70,7 @@ class _AppearancePageState extends State<AppearancePage> {
             ]
           else
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (var i = 0; i < tiles.length; i++) ...[
                   if (i > 0) const SizedBox(width: AppSpace.s3),
@@ -138,12 +135,13 @@ class _AppearanceTile extends StatelessWidget {
         color: selected ? colors.primary : colors.border,
       ),
     );
-    final label = Text(
-      choice.label,
-      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-      ),
+    final textTheme = Theme.of(context).textTheme;
+    final style = textTheme.bodyLarge?.copyWith(
+      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
     );
+    final words = wide
+        ? WholeWordText(choice.label, style: style)
+        : Text(choice.label, textAlign: TextAlign.center, style: style);
 
     return Semantics(
       button: true,
@@ -160,7 +158,7 @@ class _AppearanceTile extends StatelessWidget {
                   children: [
                     SizedBox(width: 84, height: 116, child: preview),
                     const SizedBox(width: 18),
-                    Expanded(child: label),
+                    Expanded(child: words),
                     const SizedBox(width: 12),
                     mark,
                   ],
@@ -169,9 +167,9 @@ class _AppearanceTile extends StatelessWidget {
                   children: [
                     AspectRatio(aspectRatio: 0.6, child: preview),
                     const SizedBox(height: 12),
-                    label,
-                    const SizedBox(height: 8),
                     mark,
+                    const SizedBox(height: AppSpace.s2),
+                    words,
                   ],
                 ),
         ),

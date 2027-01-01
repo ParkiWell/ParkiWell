@@ -1,35 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-import '../community/community_widgets.dart' show ChoicePill;
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
+import '../widgets/edge_text_button.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/guide_dialog.dart';
 import '../widgets/liquid_glass.dart';
+import '../widgets/modern_button.dart';
 import '../widgets/recovery_lesson_card.dart';
+import 'library_filter.dart';
+import 'open_guided_session.dart';
 import 'recovery_data.dart';
-
-/// A range of session lengths. The sections of a library and its filter use the
-/// same ranges.
-enum SessionLength {
-  short('Under 15 minutes', 'Under 15 min', 0, 15),
-  medium('15–30 minutes', '15–30 min', 15, 31),
-  long('Over 30 minutes', 'Over 30 min', 31, 1 << 30);
-
-  const SessionLength(this.label, this.shortLabel, this._from, this._to);
-
-  final String label;
-
-  /// The label of the filter.
-  final String shortLabel;
-  final int _from;
-  final int _to;
-
-  bool contains(int minutes) => minutes >= _from && minutes < _to;
-}
 
 /// The sessions of one library that take about the same time.
 class SessionGroup {
@@ -38,54 +25,53 @@ class SessionGroup {
 
   const SessionGroup(this.title, this.sessions);
 
-  /// Groups [sessions] by length, shortest first, because the time a person
-  /// has is what decides between them. Empty groups are left out.
+  /// Groups [sessions] by length, because the time a person has is what decides
+  /// between them. Empty groups are left out.
   static List<SessionGroup> byLength(Iterable<GuidedSession> sessions) {
-    final sorted = sessions.toList()
-      ..sort((a, b) => (a.minutes ?? 999).compareTo(b.minutes ?? 999));
+    final sorted = shortestFirst(sessions);
     return [
       for (final length in SessionLength.values)
         SessionGroup(length.label, [
           for (final session in sorted)
-            if (session.minutes case final minutes?
-                when length.contains(minutes))
-              session,
+            if (length.contains(session)) session,
         ]),
-      SessionGroup('Duration unavailable', [
+      SessionGroup('Length not available', [
         for (final session in sorted)
           if (session.minutes == null) session,
       ]),
     ].where((group) => group.sessions.isNotEmpty).toList(growable: false);
   }
+
+  /// Orders [sessions] by length and equal lengths by title. A video without a
+  /// length comes last.
+  static List<GuidedSession> shortestFirst(Iterable<GuidedSession> sessions) =>
+      sessions.toList()..sort((a, b) {
+        final byLength = (a.minutes ?? 1 << 30).compareTo(b.minutes ?? 1 << 30);
+        return byLength != 0 ? byLength : a.title.compareTo(b.title);
+      });
 }
 
-/// A library of guided sessions, shared by speech and movement.
+/// A library of guided videos, shared by speech and movement.
 class RecoveryLibraryScreen extends StatefulWidget {
   final PracticeKind kind;
   final String title;
-
-  /// What the sessions practice, in one sentence.
-  final String description;
   final String guideTitle;
   final String guideBody;
   final Map<String, List<String>> catalog;
   final int Function(String videoId) sessionCountForVideo;
-  final String? Function(String videoId)? badgeLabelForVideo;
 
-  /// Tour target on the first session.
-  final GlobalKey? firstCardKey;
+  /// Whether Motion Coach has an exercise of a video.
+  final bool Function(String videoId)? hasMotionCoach;
 
   const RecoveryLibraryScreen({
     super.key,
     required this.kind,
     required this.title,
-    required this.description,
     required this.guideTitle,
     required this.guideBody,
     required this.catalog,
     required this.sessionCountForVideo,
-    this.badgeLabelForVideo,
-    this.firstCardKey,
+    this.hasMotionCoach,
   });
 
   @override
@@ -94,42 +80,28 @@ class RecoveryLibraryScreen extends StatefulWidget {
 
 class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
   final singleton = Singleton();
+  final TextEditingController _search = TextEditingController();
 
   late final List<GuidedSession> _sessions = [
     for (final MapEntry(:key, :value) in widget.catalog.entries)
       GuidedSession.fromCatalog(key, widget.kind, value),
   ];
 
-  /// Null shows every length.
-  SessionLength? _length;
-  bool _chairOnly = false;
-
-  /// The headings and sessions in the order shown.
-  late List<Object> _items = _readItems();
-
-  List<Object> _readItems() => [
-    for (final group in SessionGroup.byLength(
-      _sessions.where((session) {
-        if (_chairOnly && !session.usesChair) return false;
-        final length = _length;
-        if (length == null) return true;
-        final minutes = session.minutes;
-        return minutes != null && length.contains(minutes);
-      }),
-    )) ...[group.title, ...group.sessions],
-  ];
+  LibraryFilter _filter = const LibraryFilter();
   late Map<String, int> _counts = _readCounts();
-  late int _version = singleton.healthDataVersion;
+  late int _version;
 
   @override
   void initState() {
     super.initState();
+    _version = singleton.healthDataVersion;
     singleton.addListener(_onSingletonUpdate);
   }
 
   @override
   void dispose() {
     singleton.removeListener(_onSingletonUpdate);
+    _search.dispose();
     super.dispose();
   }
 
@@ -146,30 +118,69 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
     });
   }
 
-  void _filter({required SessionLength? length, required bool chairOnly}) {
+  void _filterBy(LibraryFilter filter) => setState(() => _filter = filter);
+
+  void _showAll() {
     HapticUtils.selectionClick();
-    setState(() {
-      _length = length;
-      _chairOnly = chairOnly;
-      _items = _readItems();
-    });
+    _search.clear();
+    _filterBy(const LibraryFilter());
   }
+
+  Future<void> _openFilters() => showLibraryFilters(
+    context,
+    sessions: _sessions,
+    filter: _filter,
+    onChanged: _filterBy,
+  );
 
   void _showGuide() => showGuideDialog(
     context,
     icon: widget.kind.icon,
     title: widget.guideTitle,
     body: widget.guideBody,
-    footnote: 'Each session page lists the source of its video.',
+    footnote: youTubeNotice,
   );
 
-  void _open(GuidedSession session) {
-    singleton.setCurrentUrl(session.videoId);
-    Navigator.pushNamed(context, session.playerRoute);
+  /// The headings and the videos to show, in order.
+  ///
+  /// A filter or a search leaves out the headings by length, because they would
+  /// only repeat it.
+  List<Object> _itemsOf(List<GuidedSession> shown) {
+    final talks = shown.where((session) => session.isTalk);
+    final practice = shown.where((session) => !session.isTalk);
+    if (widget.kind == PracticeKind.speech) {
+      return [
+        if (practice.isNotEmpty) ...[
+          const SectionHeading(
+            title: 'Practice sessions',
+            description:
+                'LSVT LOUD and SPEAK OUT! are speech therapy programs for '
+                "people with Parkinson's.",
+          ),
+          ...SessionGroup.shortestFirst(practice),
+        ],
+        if (talks.isNotEmpty) ...[
+          const SectionHeading(
+            title: 'Learn about speech',
+            description: "These videos don't count toward your weekly goal.",
+          ),
+          ...SessionGroup.shortestFirst(talks),
+        ],
+      ];
+    }
+    if (_filter.isActive) return SessionGroup.shortestFirst(shown);
+    return [
+      for (final group in SessionGroup.byLength(shown)) ...[
+        SectionHeading(title: group.title),
+        ...group.sessions,
+      ],
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
+    final shown = _sessions.where(_filter.matches).toList();
+    final items = _itemsOf(shown);
     return AppPage(
       title: widget.title,
       actions: [
@@ -182,93 +193,149 @@ class _RecoveryLibraryScreenState extends State<RecoveryLibraryScreen> {
       // AppPage reports the extent of its bar through MediaQuery, so the
       // padding needs a context below the page.
       body: Builder(
-        builder: (context) => ListView.builder(
+        builder: (context) => PageScroll.builder(
           physics: const BouncingScrollPhysics(),
-          padding: pagePadding(context),
-          itemCount: _items.isEmpty ? 2 : _items.length + 1,
-          itemBuilder: _buildItem,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          itemCount: items.length + (_filter.isActive ? 2 : 1),
+          itemBuilder: (context, index) {
+            if (index == 0) return _header(context, shown.length);
+            if (index > items.length) return _end(hasVideos: shown.isNotEmpty);
+            return switch (items[index - 1]) {
+              final GuidedSession session => RecoveryLessonCard(
+                session: session,
+                sessionCount: _counts[session.videoId] ?? 0,
+                worksWithCoach:
+                    widget.hasMotionCoach?.call(session.videoId) ?? false,
+                onStart: () => unawaited(openGuidedSession(context, session)),
+              ),
+              final heading => Padding(
+                padding: EdgeInsets.only(
+                  top: index > 1
+                      ? AppSpace.s6
+                      : widget.kind == PracticeKind.speech
+                      ? AppSpace.s4
+                      : AppSpace.s2,
+                  bottom: AppSpace.s1,
+                ),
+                child: heading as Widget,
+              ),
+            };
+          },
         ),
       ),
     );
   }
 
-  Widget _buildItem(BuildContext context, int index) {
-    final textTheme = Theme.of(context).textTheme;
-    if (index == 0) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.description,
-            style: textTheme.bodyLarge?.copyWith(
-              color: context.colors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: AppSpace.s4),
-          _buildFilters(),
-        ],
-      );
-    }
-    if (_items.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.only(top: AppSpace.section),
-        child: EmptyState(
-          title: 'No matching sessions',
-          body: 'No session matches both filters.',
-          actionLabel: 'Show all sessions',
-          isPrimary: false,
-          onAction: () => _filter(length: null, chairOnly: false),
-        ),
-      );
-    }
-    return switch (_items[index - 1]) {
-      final GuidedSession session => KeyedSubtree(
-        // The first item is a heading, and the first session follows it.
-        key: index == 2 ? widget.firstCardKey : null,
-        child: RecoveryLessonCard(
-          session: session,
-          sessionCount: _counts[session.videoId] ?? 0,
-          badgeLabel: widget.badgeLabelForVideo?.call(session.videoId),
-          onStart: () => _open(session),
-        ),
-      ),
-      final heading => Padding(
-        padding: EdgeInsets.only(
-          top: index == 1 ? AppSpace.s6 : AppSpace.section,
-          bottom: AppSpace.s1,
-        ),
-        child: SectionHeading(title: '$heading'),
-      ),
-    };
-  }
-
-  /// One length at a time, and the sessions with a chair. A second tap on a
-  /// filter removes it. The catalog names a chair only for some movement
-  /// sessions and says nothing about standing, so there is no standing filter.
-  Widget _buildFilters() => Semantics(
-    container: true,
-    explicitChildNodes: true,
-    label: 'Filter sessions',
-    child: Wrap(
-      spacing: AppSpace.s2,
-      runSpacing: AppSpace.s2,
+  Widget _header(BuildContext context, int count) {
+    final large = usesLargeText(context);
+    final hasFilters = widget.kind == PracticeKind.movement;
+    final name = hasFilters ? 'Search movement videos' : 'Search speech videos';
+    final choices = _filter.choices;
+    final shown = Semantics(
+      container: true,
+      liveRegion: true,
+      // The page itself says so below. A screen reader hears it right away.
+      label: count == 0 ? 'No matching videos' : null,
+      child: FactsLine.lines([
+        if (count > 0) videoCount(count),
+        if (choices.isNotEmpty) choices.join(', '),
+      ]),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final length in SessionLength.values)
-          ChoicePill(
-            label: length.shortLabel,
-            selected: _length == length,
-            onTap: () => _filter(
-              length: _length == length ? null : length,
-              chairOnly: _chairOnly,
+        // The hint names the field until it goes away with the first letter.
+        Semantics(
+          label: _filter.words.isEmpty ? null : name,
+          child: TextField(
+            controller: _search,
+            onChanged: (words) => _filterBy(_filter.withWords(words)),
+            textInputAction: TextInputAction.search,
+            style: Theme.of(context).textTheme.bodyLarge,
+            decoration: InputDecoration(
+              hintText: large ? 'Search' : name,
+              prefixIcon: const Icon(AppIcons.search),
+              suffixIcon: _filter.words.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      icon: const Icon(AppIcons.close, size: 20),
+                      onPressed: () {
+                        _search.clear();
+                        _filterBy(_filter.withWords(''));
+                      },
+                    ),
             ),
           ),
-        if (_sessions.any((session) => session.usesChair))
-          ChoicePill(
-            label: 'Seated or chair',
-            selected: _chairOnly,
-            onTap: () => _filter(length: _length, chairOnly: !_chairOnly),
+        ),
+        if (hasFilters)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.s1),
+            child: large
+                // The two share a line where they fit into one.
+                ? Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpace.s3,
+                    runSpacing: AppSpace.s2,
+                    children: [
+                      shown,
+                      _filterButton(isLarge: large, count: choices.length),
+                    ],
+                  )
+                : AdaptiveRow(
+                    trailing: _filterButton(
+                      isLarge: large,
+                      count: choices.length,
+                    ),
+                    child: shown,
+                  ),
+          )
+        else if (_filter.hasWords)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.s3),
+            child: shown,
           ),
       ],
-    ),
-  );
+    );
+  }
+
+  Widget _filterButton({required bool isLarge, required int count}) {
+    final text = count == 0 ? 'Filters' : 'Filters ($count)';
+    final spoken = count == 0 ? 'Filters' : 'Filters, $count selected';
+    void open() => unawaited(_openFilters());
+    return isLarge
+        ? ModernButton(
+            text: text,
+            semanticLabel: spoken,
+            isOutlined: true,
+            onPressed: open,
+          )
+        : EdgeTextButton(
+            text: text,
+            semanticLabel: spoken,
+            icon: AppIcons.adjust,
+            onPressed: open,
+          );
+  }
+
+  /// The way back to every video, because a person can forget that a filter is on.
+  Widget _end({required bool hasVideos}) {
+    final all = 'Show all ${videoCount(_sessions.length)}';
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.s6),
+      child: hasVideos
+          ? ModernButton(text: all, isOutlined: true, onPressed: _showAll)
+          : EmptyState(
+              title: 'No matching videos',
+              body: switch ((_filter.hasWords, _filter.choices.isNotEmpty)) {
+                (true, false) => 'Try a different search.',
+                (false, _) => 'Try removing some filters.',
+                _ => 'Try a different search or remove some filters.',
+              },
+              actionLabel: all,
+              onAction: _showAll,
+            ),
+    );
+  }
 }

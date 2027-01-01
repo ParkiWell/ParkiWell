@@ -20,15 +20,29 @@ const List<String> commonSymptoms = [
   'Pain',
 ];
 
+/// The [name] of a symptom inside a sentence. A name that the person wrote keeps
+/// their spelling.
+String symptomInSentence(String name) =>
+    commonSymptoms.contains(name) ? name.toLowerCase() : name;
+
 /// Splits saved text back into a symptom and a note. Text that does not
 /// start with a common symptom or one the person added is all note.
-({String? symptom, String note}) splitSymptom(String text) {
-  for (final symptom in commonSymptoms.followedBy(
-    CustomSymptomStore.shared.known,
-  )) {
-    if (text == symptom) return (symptom: symptom, note: '');
-    if (text.startsWith('$symptom: ')) {
-      return (symptom: symptom, note: text.substring(symptom.length + 2));
+///
+/// The spelling of the known name counts, because two devices can write one
+/// symptom differently. [also] has names that are not in the store yet.
+({String? symptom, String note}) splitSymptom(
+  String text, {
+  Iterable<String> also = const [],
+}) {
+  // A name holds no colon, see [CustomSymptomStore.clean].
+  final end = text.indexOf(': ');
+  final name = (end < 0 ? text : text.substring(0, end)).toLowerCase();
+  for (final symptom
+      in commonSymptoms
+          .followedBy(CustomSymptomStore.shared.known)
+          .followedBy(also)) {
+    if (symptom.toLowerCase() == name) {
+      return (symptom: symptom, note: end < 0 ? '' : text.substring(end + 2));
     }
   }
   return (symptom: null, note: text);
@@ -154,18 +168,18 @@ class CustomSymptomStore extends ChangeNotifier {
         return true;
       });
 
-  /// Adds [name], which must come from [clean].
-  Future<void> add(String name) => _save(
-    [
+  /// Adds [name], which must come from [clean], as the last choice or at the
+  /// position [index].
+  Future<void> add(String name, {int? index}) {
+    final names = [
       for (final other in _names)
         if (!_same(other, name)) other,
-      name,
-    ],
-    [
+    ];
+    return _save(names..insert(index ?? names.length, name), [
       for (final other in _removed)
         if (!_same(other, name)) other,
-    ],
-  );
+    ]);
+  }
 
   /// Takes [name] out of the choices. Entries that use it do not change.
   Future<void> remove(String name) => _save(

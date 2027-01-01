@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
@@ -13,13 +14,18 @@ import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/services/cloud_backend_service.dart';
 import 'package:parkiwell/services/custom_symptoms.dart';
 import 'package:parkiwell/services/dose_changes.dart';
+import 'package:parkiwell/services/dose_log.dart';
 import 'package:parkiwell/services/encrypted_cache_store.dart';
 import 'package:parkiwell/services/feature_flags.dart';
 import 'package:parkiwell/services/longitudinal_analytics.dart';
 import 'package:parkiwell/services/medication_reminder_service.dart';
+import 'package:parkiwell/services/medication_schedule.dart';
 import 'package:parkiwell/services/offline_sync_engine.dart';
+import 'package:parkiwell/services/open_work.dart';
+import 'package:parkiwell/services/record_rows.dart' show SymptomRow;
 import 'package:parkiwell/services/restore_guard.dart';
 import 'package:parkiwell/services/restore_plan.dart';
+import 'package:parkiwell/services/saved_symptom.dart';
 import 'package:parkiwell/services/set_aside.dart';
 import 'package:parkiwell/state/account_lifecycle.dart';
 import 'package:parkiwell/state/account_state.dart';
@@ -32,7 +38,12 @@ import 'package:parkiwell/state/practice_log.dart';
 import 'package:parkiwell/state/record_changes.dart';
 import 'package:parkiwell/state/record_sync.dart';
 import 'package:parkiwell/state/sync_status.dart';
+import 'package:parkiwell/utils/app_tab.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+// Every screen that selects a tab does it through the singleton.
+export 'package:parkiwell/utils/app_tab.dart';
+export 'package:parkiwell/state/record_changes.dart' show SavedPractice;
 
 /// The state of the app, and the only part of it that screens use.
 ///
@@ -61,11 +72,7 @@ class Singleton extends ChangeNotifier {
   /// start work in a later part gets a function for it.
   Singleton._internal() {
     _account = AccountState(cloud: _cloud, prefs: _prefs);
-    _records = HealthRecords(
-      account: _account,
-      practice: _practice,
-      notify: notifyListenersSafe,
-    );
+    _records = HealthRecords(account: _account, practice: _practice);
     final setAside = SetAside(_prefs, _cacheStore);
     _queue = ChangeQueue(_prefs, _cacheStore, setAside);
     _status = SyncStatus(
@@ -132,7 +139,7 @@ class Singleton extends ChangeNotifier {
       community: _community,
       sync: _sync,
       onErased: () => hasExplicitTheme = false,
-      onSignedOut: () => page = 0,
+      onSignedOut: () => page = AppTab.home,
       notify: notifyListenersSafe,
     );
   }
@@ -219,7 +226,7 @@ class Singleton extends ChangeNotifier {
     await _step('backup status', _status.load);
     await _step('records', _sync.hydrate);
     await _step('changes', () async {
-      _records.applyChanges(pending: _queue.engine.pendingMutations);
+      _sync.applyQueue();
     });
     await _step('set aside records', _sync.recoverSetAside);
     if (_account.deletion?.isConfirmed ?? false) {
@@ -242,6 +249,7 @@ class Singleton extends ChangeNotifier {
 
   /// Connects to the account, after the records of this device are in memory.
   Future<void> _connect() async {
+    OpenWork.shared.watchTouch();
     await _step('reminders', () async => _watchMedicationReminders());
     if (_queue.engine.pendingCount > 0) {
       await _sync.persist();
@@ -292,7 +300,16 @@ class Singleton extends ChangeNotifier {
   }
 
   void _onReconnected() {
-    if (_initialized && _cloud.isEnabled) unawaited(syncPendingMutations());
+    if (!_initialized || !_cloud.isEnabled) return;
+    unawaited(syncPendingMutations().then((_) => _sync.refreshIfStale()));
+  }
+
+  /// Reads the account again on a device that stays open, such as a tablet on a
+  /// table. The clock on Home calls this every minute.
+  void refreshWhileOpen() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!_initialized || state != AppLifecycleState.resumed) return;
+    unawaited(_sync.refreshWhileOpen());
   }
 
   AppLifecycleListener? _reminderLifecycle;
@@ -304,8 +321,13 @@ class Singleton extends ChangeNotifier {
   void _watchMedicationReminders() {
     _reminderLifecycle ??= AppLifecycleListener(
       onResume: () {
+        if (_records.followTimeZone()) notifyListenersSafe();
         _refreshReminders();
-        unawaited(_step('set aside records', _sync.recoverSetAside));
+        unawaited(
+          _step('set aside records', _sync.recoverSetAside).then((_) {
+            if (_initialized) return _sync.refreshIfStale();
+          }),
+        );
       },
     );
     addListener(() {
@@ -324,22 +346,33 @@ class Singleton extends ChangeNotifier {
 
   // Navigation and appearance.
 
-  int page = 0;
-  String currentURL = "";
+  /// The selected tab. It is not stored, so the app starts on Home.
+  AppTab page = AppTab.home;
 
-  void setPage(int n) {
-    // Navigation state only: not worth re-serializing the whole health
-    // snapshot. The page still rides along with the next real persist.
-    page = n;
+  /// The view that a link asked for, until its tab takes it.
+  TabView? _wantedView;
+
+  /// Selects [tab] with the view that it showed last.
+  void setPage(AppTab tab) {
+    page = tab;
+    _wantedView = null;
     notifyListenersSafe();
   }
 
-  void setCurrentUrl(String? url) {
-    final normalized = normalizeYouTubeVideoId(url ?? '');
-    final next = normalized ?? '';
-    if (next == currentURL) return;
-    currentURL = next;
+  /// Selects the tab of [view] and shows that view in it.
+  void openView(TabView view) {
+    page = view.tab;
+    _wantedView = view;
     notifyListenersSafe();
+  }
+
+  /// The view that [tab] has to show now, or null. It is given once. A tab asks
+  /// when it is built and whenever this object notifies.
+  TabView? takeView(AppTab tab) {
+    final view = _wantedView;
+    if (view?.tab != tab) return null;
+    _wantedView = null;
+    return view;
   }
 
   int colorMode = 0;
@@ -399,6 +432,13 @@ class Singleton extends ChangeNotifier {
   /// See [AccountState.isGuest].
   bool get isGuest => _account.isGuest;
   bool get hasProfile => _account.hasProfile;
+
+  /// Whether a guest used an account before. It can still have their records.
+  bool get hasLeftAccount => _account.leftAccount != null;
+
+  /// Whether an account can have records of this person. One that is gone counts
+  /// too, because a sign-in on another device can make it again.
+  bool get mayHaveAccountRecords => _account.isMember || hasLeftAccount;
   bool get hasPersonalName => _account.hasPersonalName;
   String? get firstName => _account.firstName;
   Future<void> setUID(String uid) => _account.setUID(uid);
@@ -483,7 +523,9 @@ class Singleton extends ChangeNotifier {
       _lifecycle.isAccountDeletionUnconfirmed;
   bool get accountDeletionFailed => _lifecycle.accountDeletionFailed;
   bool get accountCopyFailed => _lifecycle.accountCopyFailed;
-  Future<bool> stopOnlineStorage() => _lifecycle.stopOnlineStorage();
+  int get resultsLeftOut => _lifecycle.resultsLeftOut;
+  Future<bool> stopOnlineStorage({bool losesOldResults = false}) =>
+      _lifecycle.stopOnlineStorage(losesOldResults: losesOldResults);
 
   /// See [AccountState.isAccountGone].
   bool get isAccountGone => _account.isAccountGone;
@@ -491,6 +533,7 @@ class Singleton extends ChangeNotifier {
   /// See [AccountState.mayContinueAsGuest].
   bool get mayContinueAsGuest => _account.mayContinueAsGuest;
   Future<bool> continueWithoutAccount() => _lifecycle.continueWithoutAccount();
+  Future<bool> eraseDevice() => _lifecycle.eraseDevice();
   Future<bool> deleteAccount() => _lifecycle.deleteAccount();
 
   // Health records.
@@ -501,6 +544,13 @@ class Singleton extends ChangeNotifier {
   List<String> get logIDs => _records.logIDs;
   set logIDs(List<String> value) => _records.logIDs = value;
 
+  /// See [HealthRecords.readSymptoms].
+  List<SavedSymptom> readSymptoms({int? limit}) =>
+      _records.readSymptoms(limit: limit);
+
+  /// See [HealthRecords.findSymptom].
+  SavedSymptom? findSymptom(String id) => _records.findSymptom(id);
+
   /// See [HealthRecords.schedule].
   List<List<String>> get schedule => _records.schedule;
   set schedule(List<List<String>> value) => _records.schedule = value;
@@ -508,43 +558,122 @@ class Singleton extends ChangeNotifier {
   set scheduleIDs(List<String> value) => _records.scheduleIDs = value;
   List<Map<String, dynamic>> get medicationEvents => _records.medicationEvents;
 
+  /// See [HealthRecords.doses].
+  DoseLog get doses => _records.doses;
+
   /// Changes with every change of a record. A screen compares it to skip the
   /// notifications that do not concern the records.
   int get healthDataVersion => _records.healthDataVersion;
   LongitudinalAnalyticsResult get longitudinalInsights =>
       _records.longitudinalInsights;
-  void sortTime({bool descending = true}) =>
-      _records.sortTime(descending: descending);
+  void sortTime() => _records.sortTime();
 
-  Future<bool> saveLog(String time, String symptom, String severity) =>
+  Future<String?> saveLog(String time, String symptom, String severity) =>
       _changes.saveLog(time, symptom, severity);
-  Future<bool> updateLogEntryById(
-    String logId,
-    String time,
-    String symptom,
-    String severity,
-  ) => _changes.updateLogEntryById(logId, time, symptom, severity);
+
+  /// See [RecordChanges.saveLogs].
+  Future<bool> saveLogs(Map<String, SymptomRow> entries) =>
+      _changes.saveLogs(entries);
+
+  /// See [RecordChanges.deleteLogs].
+  Future<bool> deleteLogs(Set<String> ids) => _changes.deleteLogs(ids);
+
   Future<bool> deleteLogById(String logId) => _changes.deleteLogById(logId);
 
-  Future<bool> saveSchedule(
+  Future<String?> saveSchedule(
     String medName,
     String details,
     String days, {
     String doseTimes = '',
-  }) => _changes.saveSchedule(medName, details, days, doseTimes: doseTimes);
+    String? id,
+    DateTime? now,
+  }) => _changes.saveSchedule(
+    medName,
+    details,
+    days,
+    doseTimes: doseTimes,
+    id: id,
+    now: now,
+  );
+
+  /// See [RecordChanges.asksWhenTimesStart].
+  bool asksWhenTimesStart(
+    String scheduleId, {
+    required String days,
+    required String doseTimes,
+    List<String>? opened,
+    DateTime? now,
+  }) {
+    final [_, _, newDays, newTimes] = _mergedSchedule(scheduleId, [
+      '',
+      '',
+      days,
+      doseTimes,
+    ], opened);
+    return _changes.asksWhenTimesStart(
+      scheduleId,
+      days: newDays,
+      doseTimes: newTimes,
+      now: now,
+    );
+  }
+
+  /// See [RecordChanges.updateScheduleEntryById].
   Future<bool> updateScheduleEntryById(
     String scheduleId,
     String medName,
     String details,
     String days, {
     String doseTimes = '',
-  }) => _changes.updateScheduleEntryById(
-    scheduleId,
-    medName,
-    details,
-    days,
-    doseTimes: doseTimes,
-  );
+    NewTimesStart start = NewTimesStart.tomorrow,
+    List<String>? opened,
+    DateTime? now,
+  }) {
+    final [newName, newDetails, newDays, newTimes] = _mergedSchedule(
+      scheduleId,
+      [medName, details, days, doseTimes],
+      opened,
+    );
+    return _changes.updateScheduleEntryById(
+      scheduleId,
+      newName,
+      newDetails,
+      newDays,
+      doseTimes: newTimes,
+      start: start,
+      now: now,
+    );
+  }
+
+  /// See [RecordChanges.stopMedication].
+  Future<bool> stopMedication(String scheduleId, {DateTime? now}) =>
+      _changes.stopMedication(scheduleId, now: now);
+
+  /// See [RecordChanges.restartMedication].
+  Future<bool> restartMedication(String scheduleId, {DateTime? now}) =>
+      _changes.restartMedication(scheduleId, now: now);
+
+  /// [opened] has the same fields as the form began with. The ones that did not
+  /// change then keep what another device wrote: see [keepOtherChanges].
+  List<String> _mergedSchedule(
+    String scheduleId,
+    List<String> edited,
+    List<String>? opened,
+  ) {
+    final index = scheduleIDs.indexOf(scheduleId);
+    if (opened == null || index < 0 || index >= schedule.length) return edited;
+    final row = schedule[index];
+    return keepOtherChanges(
+      edited,
+      opened: opened,
+      // A medication without set times has a shorter row.
+      current: [
+        for (var i = 0; i < 4; i += 1)
+          if (i < row.length) row[i] else '',
+      ],
+    );
+  }
+
   Future<bool> deleteScheduleEntryById(String scheduleId) =>
       _changes.deleteScheduleEntryById(scheduleId);
 
@@ -554,20 +683,52 @@ class Singleton extends ChangeNotifier {
     required DoseMark mark,
     required DateTime now,
     DateTime? slot,
+    DateTime? day,
     DateTime? takenAt,
+    bool isConfirmed = false,
+    Set<String> savedTogether = const {},
   }) => _changes.recordDose(
     scheduleId,
     mark: mark,
     now: now,
     slot: slot,
+    day: day,
     takenAt: takenAt,
+    isConfirmed: isConfirmed,
+    savedTogether: savedTogether,
   );
   Future<DoseWrite> changeDose(
     String eventId, {
     required DoseMark mark,
     required DateTime now,
     DateTime? takenAt,
-  }) => _changes.changeDose(eventId, mark: mark, now: now, takenAt: takenAt);
+    bool isConfirmed = false,
+    Set<String> savedTogether = const {},
+  }) => _changes.changeDose(
+    eventId,
+    mark: mark,
+    now: now,
+    takenAt: takenAt,
+    isConfirmed: isConfirmed,
+    savedTogether: savedTogether,
+  );
+
+  /// See [RecordChanges.keepOneDose].
+  Future<DoseWrite?> keepOneDose(
+    String scheduleId, {
+    required DateTime now,
+    required DateTime time,
+    DateTime? slot,
+    DateTime? day,
+    Set<String> savedTogether = const {},
+  }) => _changes.keepOneDose(
+    scheduleId,
+    now: now,
+    time: time,
+    slot: slot,
+    day: day,
+    savedTogether: savedTogether,
+  );
   Future<DoseWrite> undoDose(DoseChange change) => _changes.undoDose(change);
   bool isLatestDoseChange(DoseChange change) =>
       _changes.isLatestDoseChange(change);
@@ -576,29 +737,24 @@ class Singleton extends ChangeNotifier {
 
   static const String recoveryTypePhysical = PracticeLog.recoveryTypePhysical;
   static const String recoveryTypeSpeech = PracticeLog.recoveryTypeSpeech;
-  static const String motionSessionIdPrefix = PracticeLog.motionSessionIdPrefix;
 
   Map<String, List<String>> get speeches => _practice.speeches;
   Map<String, List<String>> get exercises => _practice.exercises;
   List<Map<String, dynamic>> get recoverySessions => _practice.recoverySessions;
-  int get exerNum => _practice.exerNum;
-  set exerNum(int value) => _practice.exerNum = value;
   int get weeklySpeechExerciseGoal => _practice.weeklySpeechExerciseGoal;
   set weeklySpeechExerciseGoal(int value) =>
       _practice.weeklySpeechExerciseGoal = value;
   int get weeklyPhysicalExerciseGoal => _practice.weeklyPhysicalExerciseGoal;
   set weeklyPhysicalExerciseGoal(int value) =>
       _practice.weeklyPhysicalExerciseGoal = value;
-  int get totalRecoverySessions => _practice.totalRecoverySessions;
-  int get weeklyPhysicalExerciseSessions =>
-      _practice.weeklyPhysicalExerciseSessions;
-  int get weeklySpeechExerciseSessions =>
-      _practice.weeklySpeechExerciseSessions;
-  double get recoveryProgress => _practice.recoveryProgress;
   int exerciseSessionCountForVideo(String videoId) =>
       _practice.exerciseSessionCountForVideo(videoId);
   int speechSessionCountForVideo(String videoId) =>
       _practice.speechSessionCountForVideo(videoId);
+  Map<String, List<String>> get suggestedExerciseVideos =>
+      _practice.suggestedExerciseVideos;
+  Map<String, List<String>> get suggestedSpeechVideos =>
+      _practice.suggestedSpeechVideos;
   List<String> recommendedPhysicalExerciseIds({int limit = 2}) =>
       _practice.recommendedPhysicalExerciseIds(limit: limit);
   List<String> recommendedSpeechExerciseIds({int limit = 1}) =>
@@ -606,19 +762,19 @@ class Singleton extends ChangeNotifier {
   String? normalizeYouTubeVideoId(String input) =>
       _practice.normalizeYouTubeVideoId(input);
 
-  void setTherapyGoals({
+  Future<bool> setTherapyGoals({
     required int weeklySpeech,
     required int weeklyPhysical,
   }) => _changes.setTherapyGoals(
     weeklySpeech: weeklySpeech,
     weeklyPhysical: weeklyPhysical,
   );
-  Future<int> recordPhysicalExerciseSession(
+  Future<SavedPractice?> recordPhysicalExerciseSession(
     String videoId, {
     DateTime? completedAt,
   }) =>
       _changes.recordPhysicalExerciseSession(videoId, completedAt: completedAt);
-  Future<int> recordSpeechExerciseSession(
+  Future<SavedPractice?> recordSpeechExerciseSession(
     String videoId, {
     DateTime? completedAt,
   }) => _changes.recordSpeechExerciseSession(videoId, completedAt: completedAt);
@@ -651,6 +807,10 @@ class Singleton extends ChangeNotifier {
   DateTime? get lastSyncAt => _status.lastSyncAt;
   bool get isSyncInProgress => _sync.isSyncInProgress;
 
+  /// See [RecordSync.isSaving].
+  @visibleForTesting
+  bool get isSaving => _sync.isSaving;
+
   /// See [RecordSync.localPersistenceFailed].
   bool get localPersistenceFailed => _sync.localPersistenceFailed;
   set localPersistenceFailed(bool value) =>
@@ -659,6 +819,10 @@ class Singleton extends ChangeNotifier {
 
   /// See [RecordSync.hasUnopenedRecords].
   bool get hasUnopenedRecords => _sync.hasUnopenedRecords;
+
+  /// See [RecordSync.leftBehind].
+  ValueListenable<LeftBehind?> get leftBehind => _sync.leftBehind;
+  Future<void> dismissLeftBehind() => _sync.dismissLeftBehind();
 
   /// See [MotionBackup.keptHereCount].
   int get resultsKeptHere => _motion.keptHereCount;
@@ -671,6 +835,15 @@ class Singleton extends ChangeNotifier {
       _sync.discardDeadLetteredMutations();
   Future<bool> syncPendingMutations() => _sync.syncPendingMutations();
   Future<bool> loadUser() => _sync.loadUser();
+
+  /// See [RecordSync.accountCheckedAt].
+  DateTime? get accountCheckedAt => _sync.accountCheckedAt;
+
+  /// See [RecordSync.isAccountFresh].
+  bool get isAccountFresh => _sync.isAccountFresh;
+
+  /// See [RecordSync.backUpNow].
+  Future<bool> backUpNow() => _sync.backUpNow();
   Future<bool> syncNow({bool includeCommunity = true}) =>
       _sync.syncNow(includeCommunity: includeCommunity);
 
@@ -691,6 +864,8 @@ class Singleton extends ChangeNotifier {
   String? consumeLastCommunityError() => _community.consumeLastCommunityError();
   String? consumeLastCommunitySupportMessage() =>
       _community.consumeLastCommunitySupportMessage();
+  bool get hasCommunityDrafts => _community.hasDrafts;
+  Future<bool> hasUnsentBlocks() => _community.hasUnsentBlocks();
   String communityDraft(String key) => _community.communityDraft(key);
   Future<void> saveCommunityDraft(String key, String text) =>
       _community.saveCommunityDraft(key, text);
@@ -753,8 +928,12 @@ class Singleton extends ChangeNotifier {
   Future<bool> reportCommunityComment(String commentId, {String? reason}) =>
       _community.reportCommunityComment(commentId, reason: reason);
   Future<Set<String>> blockedUserIds() => _community.blockedUserIds();
-  Future<void> blockCommunityUser(String userId) =>
-      _community.blockCommunityUser(userId);
+  Map<String, String> get blockedMemberNames => _community.blockedMemberNames;
+
+  /// See [CommunityStore.knownBlockedIds].
+  Set<String> get knownBlockedIds => _community.knownBlockedIds;
+  Future<void> blockCommunityUser(String userId, {String? name}) =>
+      _community.blockCommunityUser(userId, name: name);
   Future<void> unblockCommunityUser(String userId) =>
       _community.unblockCommunityUser(userId);
 

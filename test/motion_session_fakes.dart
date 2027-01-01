@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:motion_engine/motion_engine.dart' show RecordingBreak;
 import 'package:parkiwell/motion_coach/motion_capture_driver.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_cue_speaker.dart';
@@ -39,12 +40,29 @@ class FakeCaptureDriver implements MotionCaptureDriver {
   /// Set to make [stopRecording] wait until it completes.
   Completer<void>? stopGate;
 
-  /// The same for [initialize], [pauseRecording], and [dispose].
+  /// The same for [initialize], [startRecording], [pauseRecording], and
+  /// [dispose].
   Completer<void>? initializeGate;
+  Completer<void>? startGate;
   Completer<void>? holdGate;
   Completer<void>? disposeGate;
 
-  void emit(MotionPoseSample sample) => _onSample?.call(sample);
+  /// Whether camera frames reach the pose model.
+  bool isMeasuring = true;
+
+  /// Delivers one frame, which is dropped while nothing is measured.
+  void emit(MotionPoseSample sample) {
+    if (isMeasuring) _onSample?.call(sample);
+  }
+
+  @override
+  void setMeasuring({required bool isOn}) => isMeasuring = isOn;
+
+  /// Whether only the person followed so far is measured.
+  bool keepsPerson = false;
+
+  @override
+  void keepPerson({required bool isOn}) => keepsPerson = isOn;
 
   @override
   bool get isInitialized => _initialized;
@@ -74,6 +92,7 @@ class FakeCaptureDriver implements MotionCaptureDriver {
   Future<void> startRecording() async {
     startCalls += 1;
     if (recordingError case final Object error) throw error;
+    await startGate?.future;
     _recording = true;
   }
 
@@ -141,6 +160,8 @@ class ReportCalls {
       MotionVideoSource source,
       bool replaceRoute,
       List<MotionPoseSample> samples,
+      List<RecordingBreak> breaks,
+      MotionSessionRecord? count,
     })
   >
   all = [];
@@ -152,6 +173,8 @@ class ReportCalls {
     required MotionVideoSource source,
     bool replaceRoute = false,
     List<MotionPoseSample>? liveSamples,
+    List<RecordingBreak> breaks = const <RecordingBreak>[],
+    MotionSessionRecord? count,
     MotionReferenceLibrary? library,
     MotionSessionHistory? history,
   }) async {
@@ -160,6 +183,8 @@ class ReportCalls {
       source: source,
       replaceRoute: replaceRoute,
       samples: liveSamples!,
+      breaks: breaks,
+      count: count,
     ));
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(builder: (_) => const Text('Report')),
@@ -174,16 +199,41 @@ class ArmRaises {
   FakeCaptureDriver driver;
   int timestampMs = 0;
 
-  void _emit(double angle, int stepMs, {bool wellFramed = true}) {
-    driver.emit(armRaiseSample(angle, timestampMs, wellFramed: wellFramed));
+  void _emit(
+    double angle,
+    int stepMs, {
+    bool wellFramed = true,
+    int people = 1,
+  }) {
+    driver.emit(
+      armRaiseSample(
+        angle,
+        timestampMs,
+        wellFramed: wellFramed,
+        people: people,
+      ),
+    );
     timestampMs += stepMs;
   }
 
   /// Stand still in view for [frames] frames.
-  void wait(int frames, {bool wellFramed = true}) {
+  void wait(int frames, {bool wellFramed = true, int people = 1}) {
     for (int index = 0; index < frames; index += 1) {
-      _emit(10, 60, wellFramed: wellFramed);
+      _emit(10, 60, wellFramed: wellFramed, people: people);
     }
+  }
+
+  /// Stay in place until the coach counts the person as in position.
+  void settle() => wait(50);
+
+  /// Raises one hand for a second and lowers it again.
+  void raiseHand() {
+    wait(12);
+    for (int index = 0; index < 17; index += 1) {
+      driver.emit(raisedHandSample(timestampMs));
+      timestampMs += 60;
+    }
+    wait(6);
   }
 
   /// One movement up to [size] degrees above rest and back. The engine asks
@@ -208,11 +258,20 @@ class ArmRaises {
 Future<void> pumpSession(WidgetTester tester, Widget session) =>
     tester.pumpWidget(MaterialApp(theme: AppTheme.lightTheme(), home: session));
 
-/// Gets into view and presses the visible start button.
+/// Gets into position, raises one hand, and waits for the end of the countdown.
 Future<void> startByHand(WidgetTester tester, ArmRaises body) async {
-  body.wait(8);
+  body.settle();
   await tester.pump();
-  await tester.tap(find.text('Start now'));
+  body.raiseHand();
+  await tester.pump();
+  await countDown(tester);
+}
+
+/// Lets the five seconds before an exercise pass.
+Future<void> countDown(WidgetTester tester) async {
+  for (int second = 0; second < 5; second += 1) {
+    await tester.pump(const Duration(seconds: 1));
+  }
   await tester.pump();
   await tester.pump();
 }

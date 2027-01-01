@@ -5,22 +5,86 @@ import 'package:flutter/material.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/haptic_utils.dart';
 import '../utils/soft_breaks.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_feedback.dart' show showLastingMessageOn;
 import '../widgets/app_page.dart' show scaledIconSize;
+import '../widgets/choice_pill.dart';
+import '../widgets/modern_button.dart' show buttonTextScaler;
+import 'community_resources.dart';
 
 /// Shows crisis support resources when the last community action contained
 /// crisis language. The content is never blocked for this reason. The
-/// message tells the author where to get help.
+/// message tells the author where to get help, and stays until they close it.
 void showCrisisSupportIfNeeded(
   ScaffoldMessengerState messenger,
   Singleton singleton,
 ) {
   final support = singleton.consumeLastCommunitySupportMessage();
   if (support == null) return;
-  messenger.showSnackBar(
-    SnackBar(content: Text(support), duration: const Duration(seconds: 10)),
-  );
+  showLastingMessageOn(messenger, _CrisisSupport(support));
+}
+
+/// The words of [showCrisisSupportIfNeeded] with a button for the crisis line.
+///
+/// Large text makes the words longer than a small phone. They scroll then, so
+/// the button stays in view.
+class _CrisisSupport extends StatefulWidget {
+  const _CrisisSupport(this.message);
+
+  final String message;
+
+  @override
+  State<_CrisisSupport> createState() => _CrisisSupportState();
+}
+
+class _CrisisSupportState extends State<_CrisisSupport> {
+  bool _hasNoPhone = false;
+
+  Future<void> _call() async {
+    HapticUtils.lightImpact();
+    final called = await callCrisisLine();
+    if (mounted) setState(() => _hasNoPhone = !called);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final room = media.size.height - media.viewInsets.bottom;
+    Widget button(String label, VoidCallback onPressed) => TextButton(
+      style: TextButton.styleFrom(
+        foregroundColor: Theme.of(context).snackBarTheme.actionTextColor,
+        minimumSize: const Size(48, 48),
+        padding: EdgeInsets.zero,
+      ),
+      onPressed: onPressed,
+      child: Text(label, textScaler: buttonTextScaler(context)),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: room * 0.4),
+          child: SingleChildScrollView(
+            child: Text(
+              _hasNoPhone
+                  ? '$noPhoneForCrisisLine\n\n${widget.message}'
+                  : widget.message,
+            ),
+          ),
+        ),
+        Wrap(
+          spacing: AppSpace.s6,
+          children: [
+            button(callCrisisLineLabel, _call),
+            button('Close', ScaffoldMessenger.of(context).hideCurrentSnackBar),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 /// The mark of an author: a disc of two blended colors that stay the same
@@ -116,74 +180,62 @@ class MemberName extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = [?prefix, name, ?suffix].join(' ');
-    return Text(
-      usesLargeText(context) ? withSoftBreaks(text) : text,
-      semanticsLabel: text,
-      style: Theme.of(context).textTheme.titleMedium,
+    return Semantics(
+      label: text,
+      excludeSemantics: true,
+      child: WholeWordText(
+        usesLargeText(context) ? withSoftBreaks(text) : text,
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
     );
   }
 }
 
-/// One option in a set of topics or orders.
-///
-/// The selected state shows a filled shape and a check, so it does not
-/// depend on color alone.
-class ChoicePill extends StatelessWidget {
+/// A filter that is set. A tap takes it away.
+class FilterPill extends StatelessWidget {
   final String label;
-  final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback onRemove;
 
-  const ChoicePill({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
+  const FilterPill({super.key, required this.label, required this.onRemove});
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final foreground = selected ? colors.textOnPrimary : colors.textPrimary;
     return Semantics(
       button: true,
-      selected: selected,
-      label: label,
+      label: 'Remove filter: $label',
       excludeSemantics: true,
-      onTap: onTap,
+      onTap: onRemove,
       child: Material(
-        color: selected ? context.filledButtonColor : colors.surface,
-        // A full capsule on one line. Two lines keep the same corners.
+        color: colors.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: selected
-              ? BorderSide.none
-              : BorderSide(color: colors.border, width: 1.2),
+          borderRadius: BorderRadius.circular(AppRadius.chip),
+          side: BorderSide(color: colors.border, width: AppEdge.control),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: onTap,
+          onTap: () {
+            HapticUtils.selectionClick();
+            onRemove();
+          },
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (selected) ...[
-                    Icon(
-                      AppIcons.check,
-                      size: scaledIconSize(context, 16),
-                      color: foreground,
-                    ),
-                    const SizedBox(width: 8),
-                  ],
                   Flexible(
-                    child: Text(
+                    child: WholeWordText(
                       label,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.labelLarge?.copyWith(color: foreground),
+                      style: Theme.of(context).textTheme.labelLarge,
                     ),
+                  ),
+                  const SizedBox(width: AppSpace.s2),
+                  Icon(
+                    AppIcons.close,
+                    size: scaledIconSize(context, 18),
+                    color: colors.textSecondary,
                   ),
                 ],
               ),

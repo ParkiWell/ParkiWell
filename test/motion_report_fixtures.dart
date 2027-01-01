@@ -4,12 +4,14 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:motion_engine/motion_engine.dart';
 import 'package:parkiwell/motion_coach/motion_analysis.dart';
 import 'package:parkiwell/motion_coach/motion_coach_session.dart';
 import 'package:parkiwell/motion_coach/motion_pose_bridge.dart';
 import 'package:parkiwell/motion_coach/motion_report_player.dart';
 import 'package:parkiwell/motion_coach/motion_report_tools.dart';
+import 'package:parkiwell/motion_coach/motion_session_history.dart';
 import 'package:parkiwell/motion_coach/motion_video_analyzer.dart';
 
 /// Real pose sequences of the instructor in the demonstration clips, so the
@@ -68,6 +70,32 @@ List<MotionPoseSample> replaySamples(
       ),
   ];
 }
+
+/// Opens the closed row [title], such as "Measurements" under "Details".
+Future<void> openRow(WidgetTester tester, String title) async {
+  await tester.ensureVisible(find.text(title).first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(title).first);
+  await tester.pumpAndSettle();
+}
+
+/// [count] stored repetitions with the same score and range of motion.
+List<MotionSessionRep> repetitionsOf(
+  int count, {
+  double score = 80,
+  double rangePercent = 90,
+}) => <MotionSessionRep>[
+  for (int index = 1; index <= count; index += 1)
+    MotionSessionRep(
+      index: index,
+      side: 'both',
+      // About what the arm raise of the reference video measures.
+      romDeg: rangePercent * 0.89,
+      romPctOfReference: rangePercent,
+      tempoSeconds: 2.4,
+      overallScore: score,
+    ),
+];
 
 /// Fits the whole movement into a 3:4 picture.
 class _Projection {
@@ -179,16 +207,14 @@ class SyncMotionAnalyzer extends MotionCoachAnalyzer {
   @override
   Future<MotionAnalysisResult> analyze({
     required List<PoseFrame> frames,
-    required int width,
-    required int height,
     required Map<String, Object?> template,
-    String? runtime,
+    double? usualRomDeg,
+    List<RecordingBreak> breaks = const <RecordingBreak>[],
   }) async => analyzeMotion(
     frames: frames,
-    width: width,
-    height: height,
     template: template,
-    runtime: 'mediapipe_tasks_test',
+    usualRomDeg: usualRomDeg,
+    breaks: breaks,
   );
 }
 

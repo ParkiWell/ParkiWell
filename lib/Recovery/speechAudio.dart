@@ -9,9 +9,12 @@ import '../utils/session_wakelock.dart';
 import 'recovery_data.dart';
 import 'session_player.dart';
 
-/// Plays the speech session in [Singleton.currentURL].
+/// Plays the speech video [videoId].
 class SpeechAudio extends StatefulWidget {
-  const SpeechAudio({super.key});
+  const SpeechAudio({super.key, required this.videoId});
+
+  /// A key of the speech catalog.
+  final String videoId;
 
   @override
   State<SpeechAudio> createState() => _SpeechAudioState();
@@ -20,7 +23,7 @@ class SpeechAudio extends StatefulWidget {
 class _SpeechAudioState extends State<SpeechAudio> {
   final singleton = Singleton();
   WebViewController? _webViewController;
-  late final String _catalogId = singleton.currentURL;
+  late final String _catalogId = widget.videoId;
   String? _videoId;
   bool _isVideoLoading = false;
 
@@ -70,12 +73,13 @@ class _SpeechAudioState extends State<SpeechAudio> {
       youtubeUrl: videoId == null
           ? null
           : 'https://www.youtube.com/watch?v=$videoId',
-      onLog: (completedAt) {
+      onLog: (completedAt) async {
         if (videoId == null) throw StateError('Invalid speech session link');
-        return singleton.recordSpeechExerciseSession(
+        final saved = await singleton.recordSpeechExerciseSession(
           videoId,
           completedAt: completedAt,
         );
+        return saved?.count ?? 0;
       },
     );
   }

@@ -4,7 +4,7 @@ import '../theme/app_theme.dart';
 
 /// The three choices of the Appearance page.
 enum AppearanceChoice {
-  system('System'),
+  system('Same as device'),
   light('Light'),
   dark('Dark');
 

@@ -41,6 +41,9 @@ class EncryptedCacheStore {
           );
 
   static const String _keyName = 'parkiwell_cache_data_key_v1';
+
+  /// Present after [destroyKey] until there is a new key.
+  static const String _removedKeyName = 'parkiwell_cache_data_key_removed_v1';
   static Future<void> _keyOperations = Future<void>.value();
 
   /// Prefix marking encrypted payloads, so legacy plaintext JSON snapshots
@@ -106,6 +109,7 @@ class EncryptedCacheStore {
         _logger.warning('Secure keystore did not persist the cache key');
         return null;
       }
+      await _secureStorage.delete(key: _removedKeyName);
       return SecretKey(bytes);
     } on MissingPluginException {
       // No keystore in this environment (tests, desktop shells).
@@ -125,12 +129,29 @@ class EncryptedCacheStore {
     }
   }
 
+  /// True when the keystore works and has no key, and this app did not remove
+  /// it. A sealed text on this device then comes from another phone: a transfer
+  /// copies the text, and the key stays where it was made.
+  Future<bool> isKeyMissing() async {
+    if (await _obtainKey(create: false) != null || _keystoreUnavailable) {
+      return false;
+    }
+    try {
+      return await _secureStorage.read(key: _removedKeyName) == null;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Removes the data key from the keystore. Called on account deletion so
   /// any ciphertext that survives (backups, forensics) is undecryptable.
   Future<void> destroyKey() async {
     if (!kReleaseMode && _inFakeAsyncZone()) return;
     try {
-      await _withKeyLock(() => _secureStorage.delete(key: _keyName));
+      await _withKeyLock(() async {
+        await _secureStorage.delete(key: _keyName);
+        await _secureStorage.write(key: _removedKeyName, value: 'true');
+      });
     } on MissingPluginException {
       // No keystore in this environment.
     } on PlatformException catch (e) {

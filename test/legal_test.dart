@@ -43,7 +43,10 @@ void main() {
 
       test('${type.title} is complete', () {
         expect(source, startsWith('# ${type.title}\n'));
-        expect(source, contains('December 29, 2026'));
+        expect(
+          source,
+          contains('Effective and last updated: December 31, 2026.'),
+        );
         expect(source, contains(legalContactEmail));
         expect(source, isNot(contains('Jesse')));
         // Text that still waits for a fact must not ship.
@@ -66,8 +69,23 @@ void main() {
       });
     }
 
+    test('every policy names the control that ends online storage', () {
+      for (final type in LegalDocumentType.values) {
+        if (type == LegalDocumentType.termsOfService) continue;
+        final source = File(type.asset).readAsStringSync();
+        expect(
+          source,
+          contains(
+            'choose "$withdrawHealthConsentLabel". This deletes your account, '
+            'your online records, and your posts and comments.',
+          ),
+          reason: type.title,
+        );
+      }
+    });
+
     test('the version matches the date of the documents', () {
-      expect(LegalAcceptance.version, '2026-12-29');
+      expect(LegalAcceptance.version, '2026-12-31');
     });
 
     test('a line becomes a block with its links and bold parts', () {
@@ -84,6 +102,50 @@ void main() {
         blocks.last.links.single.document,
         LegalDocumentType.privacyPolicy,
       );
+    });
+
+    test('the Privacy Policy names the control that withdraws the consent', () {
+      final policy = File(
+        LegalDocumentType.privacyPolicy.asset,
+      ).readAsStringSync();
+      final withdrawal = policy
+          .split('\n')
+          .singleWhere(
+            (line) => line.startsWith(
+              '**Withdrawing consent to health data in your account.**',
+            ),
+          );
+      expect(withdrawal, contains('choose "$withdrawHealthConsentLabel"'));
+      expect(withdrawal, contains('This deletes your account'));
+      expect(policy, isNot(contains('"Stop storing health data online"')));
+    });
+
+    testWidgets('a document opens at a section', (tester) async {
+      Future<double> topOf(String heading, {String? section}) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme(),
+            home: LegalDocumentScreen(
+              type: LegalDocumentType.termsOfService,
+              section: section,
+            ),
+          ),
+        );
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump();
+        await tester.pump();
+        return tester.getTopLeft(find.text(heading)).dy;
+      }
+
+      const rules = '11. Community rules';
+      expect(await topOf(rules, section: 'Community rules'), lessThan(200));
+      expect(find.text(rules).hitTestable(), findsOneWidget);
+      // The start of the document is still above it.
+      expect(find.text('1. Agreement to these Terms'), findsOneWidget);
+      expect(await topOf('1. Agreement to these Terms'), lessThan(300));
     });
 
     testWidgets('a document opens as a page', (tester) async {
@@ -157,6 +219,17 @@ void main() {
         'ai_summary_consent_at': given.toIso8601String(),
       });
       expect(acceptance.has(LegalConsent.aiSummary), isFalse);
+    });
+
+    // An app that was not updated can only have an earlier consent.
+    test('the AI summary function asks for the version of the app', () {
+      final handler = File(
+        'supabase/functions/motion_summary/handler.ts',
+      ).readAsStringSync();
+      expect(
+        handler,
+        contains('consentVersion = "${LegalAcceptance.version}"'),
+      );
     });
 
     test('an older version or a damaged record asks again', () async {
