@@ -32,12 +32,16 @@ back into `main` with a pull request. Merge `main` into `develop` afterward.
 | `pr-checks.yml`, job "Test Build for Android" | Every push to `develop` | An APK for current Android phones, kept for 14 days |
 | `build-production.yml` | A tag such as `v1.2.0`, or a manual start | Signed production builds, and a draft release for a tag |
 
+The jobs of `pr-checks.yml` run at the same time, and the app tests are split into
+three groups. A new test file joins one of them by itself. Gradle downloads and
+compiled plugins are cached.
+
 The production workflow stops when the tag is not on `main` or differs from
 `version` in `pubspec.yaml`.
 
 ## Installing a test build
 
-Open the latest run of "Pull Request Checks" for `develop` on GitHub and
+Open the latest run of "Pull Request Checks" for `develop` that passed, and
 download `parkiwell-test-build-...` at the bottom of the page. Unpack it and open
 the APK on the phone. It is an app of its own beside the store version. Each run
 signs the APK with a new debug key, so delete the

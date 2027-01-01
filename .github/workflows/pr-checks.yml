@@ -13,6 +13,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# No job waits for another one, so a run takes as long as its slowest job.
 jobs:
   analyze:
     name: Code Analysis
@@ -43,6 +44,31 @@ jobs:
         run: dart analyze --fatal-infos
         working-directory: packages/motion_engine
 
+      - name: Analyze code
+        run: flutter analyze --fatal-infos
+
+      - name: Check for outdated dependencies
+        run: flutter pub outdated
+        continue-on-error: true
+
+  engine:
+    name: Motion Engine and Functions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: 'stable'
+          cache: true
+
+      - name: Get dependencies
+        run: dart pub get
+        working-directory: packages/motion_engine
+
       - name: Test motion engine package
         run: dart test
         working-directory: packages/motion_engine
@@ -59,17 +85,13 @@ jobs:
       - name: Type-check edge functions
         run: deno check supabase/functions/{delete_account,motion_summary}/index.ts
 
-      - name: Analyze code
-        run: flutter analyze --fatal-infos
-
-      - name: Check for outdated dependencies
-        run: flutter pub outdated
-        continue-on-error: true
-
   test:
-    name: Run Tests
+    name: App Tests (${{ matrix.group }} of 3)
     runs-on: ubuntu-latest
-    needs: analyze
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -84,20 +106,18 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
 
+      # Every third test file, starting with the number of the group. The
+      # sharding of `flutter test` would compile all files in every group.
       - name: Run tests
-        run: flutter test --coverage
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v7
-        with:
-          file: coverage/lcov.info
-          fail_ci_if_error: false
-        continue-on-error: true
+        run: |
+          mapfile -t files < <(find test -name '*_test.dart' | sort |
+            awk 'NR % 3 == ${{ matrix.group }} % 3')
+          echo "${#files[@]} test files"
+          flutter test --concurrency="$(nproc)" "${files[@]}"
 
   cloud-backend:
     name: Backend and Cloud Checks
     runs-on: ubuntu-latest
-    needs: analyze
     services:
       postgres:
         image: postgres:16
@@ -161,14 +181,6 @@ jobs:
           psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 \
             -q -f supabase/tests/security.sql
 
-      - name: Analyze cloud backend sources
-        run: |
-          flutter analyze --fatal-infos \
-            lib/config/backend_config.dart \
-            lib/services/cloud_backend_service.dart \
-            lib/singleton.dart \
-            lib/state
-
       - name: Test Supabase dart-define configuration
         run: |
           flutter test test/cloud_backend_config_test.dart test/account_consent_test.dart \
@@ -176,6 +188,7 @@ jobs:
             test/community_sending_test.dart test/account_ownership_test.dart \
             test/launch_after_deletion_test.dart test/auth_flow_test.dart \
             test/two_devices_test.dart test/guest_sign_in_test.dart \
+            --concurrency="$(nproc)" \
             --dart-define=BACKEND_PROVIDER=supabase \
             --dart-define=SUPABASE_URL=https://example.supabase.co \
             --dart-define=SUPABASE_ANON_KEY=ci-placeholder-anon-key
@@ -185,7 +198,6 @@ jobs:
     # The test build below covers Android on develop.
     if: github.ref != 'refs/heads/develop'
     runs-on: ubuntu-latest
-    needs: [analyze, test, cloud-backend]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -195,6 +207,11 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+          cache: 'gradle'
+          cache-dependency-path: |
+            android/**/*.gradle
+            android/**/*.properties
+            pubspec.lock
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -206,13 +223,18 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
 
+      # Gradle then reuses the compiled plugins of an earlier run.
+      - name: Turn on the Gradle build cache
+        run: |
+          mkdir -p ~/.gradle
+          echo 'org.gradle.caching=true' >> ~/.gradle/gradle.properties
+
       - name: Build APK (debug)
         run: flutter build apk --debug
 
   build-ios:
     name: Build iOS
     runs-on: macos-latest
-    needs: [analyze, test, cloud-backend]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -235,7 +257,6 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     environment: testing
-    needs: [analyze, test, cloud-backend]
     env:
       BACKEND_PROVIDER: ${{ vars.BACKEND_PROVIDER || 'none' }}
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -250,6 +271,11 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+          cache: 'gradle'
+          cache-dependency-path: |
+            android/**/*.gradle
+            android/**/*.properties
+            pubspec.lock
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -260,6 +286,12 @@ jobs:
 
       - name: Get dependencies
         run: flutter pub get
+
+      # Gradle then reuses the compiled plugins of an earlier run.
+      - name: Turn on the Gradle build cache
+        run: |
+          mkdir -p ~/.gradle
+          echo 'org.gradle.caching=true' >> ~/.gradle/gradle.properties
 
       # A profile build is as fast as a release and needs no signing secrets.
       - name: Build APK
