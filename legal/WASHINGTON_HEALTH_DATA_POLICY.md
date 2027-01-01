@@ -4,7 +4,7 @@ Effective and last updated: December 31, 2026.
 
 ## 1. Who this policy covers
 
-This policy applies to consumer health data under the Washington My Health My Data Act. It covers Washington residents and people whose consumer health data is collected in Washington. "We" means ParkiWell.
+This policy applies to consumer health data under the Washington My Health My Data Act. It covers Washington residents and people whose consumer health data is collected in Washington. In this policy, "ParkiWell," "we," "us," and "our" mean Parkiwell Inc., a California nonprofit public benefit corporation.
 
 ## 2. Health data we collect, and why
 

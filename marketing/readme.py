@@ -121,17 +121,8 @@ def save(name: str, picture: Image.Image) -> None:
     picture.save(OUT / f"{name}.webp", quality=88, method=6)
 
 
-def mark() -> Image.Image:
-    """Return the logo of the welcome screen in the shape of an app icon."""
-    screen = Image.open(RAW / "readme" / "welcome.jpg").convert("RGB")
-    icon = screen.crop((165, 202, 635, 672)).resize((288, 288), Image.LANCZOS)
-    icon.putalpha(rounded(icon.size, 66))
-    return icon
-
-
 def main() -> None:
     OUT.mkdir(exist_ok=True)
-    mark().save(OUT / "mark.webp", quality=92, method=6)
     panorama = join(PANELS)
     middle = panorama.width // 2
     save("overview", panorama.crop((0, 0, middle, panorama.height)))
