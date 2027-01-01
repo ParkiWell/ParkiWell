@@ -87,7 +87,8 @@ need. Look at `previews/` afterwards, because a changed screen can move the part
 that a card shows. The `crop` of a card in `iphone.toml` sets that part.
 
 `python marketing/readme.py` makes the pictures of the project README from the
-finished panels and from the captures in `raw/readme/`.
+finished panels and from the captures in `raw/readme/`. It does not make
+`readme/mark.webp`, the upright logo at the top.
 
 Before you archive the app in Xcode, build it with `flutter build ios`. Xcode
 otherwise still uses `tool/store_shots.dart`, the last target that Flutter built.
