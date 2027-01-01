@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/community/community_resources.dart';
+import 'package:parkiwell/settings/appearance_page.dart';
 import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/adaptive_layout.dart';
@@ -13,6 +15,7 @@ import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:parkiwell/widgets/sheet_frame.dart';
 
 import 'real_font.dart';
+import 'whole_words.dart';
 
 const _small = Size(320, 640);
 
@@ -65,6 +68,162 @@ void main() {
       start += word.length + 1;
     }
   }
+
+  testWidgets('a compound name breaks only between its parts', (tester) async {
+    for (final name in [
+      'Carbidopa-Levodopa',
+      'Carbidopa/levodopa/entacapone',
+      'Extended-release rotigotine',
+    ]) {
+      for (final (scale, bold) in [
+        (1.0, false),
+        (1.5, false),
+        (2.0, false),
+        (3.12, false),
+        (3.12, true),
+      ]) {
+        await pump(
+          tester,
+          Builder(
+            builder: (context) => Theme(
+              data: AppTheme.lightTheme(bold: bold),
+              child: Scaffold(
+                body: Align(
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: 240,
+                    child: WholeWordText(
+                      name,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: bold ? FontWeight.w800 : null,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          textScale: scale,
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(find.text(name));
+        for (final part in RegExp(r'[^\s\-/]+[\-/]?').allMatches(name)) {
+          final lines = paragraph.getBoxesForSelection(
+            TextSelection(baseOffset: part.start, extentOffset: part.end),
+          );
+          expect(
+            lines.map((box) => box.top).toSet(),
+            hasLength(1),
+            reason: '"${part[0]}" at $scale, bold $bold',
+          );
+        }
+      }
+    }
+  });
+
+  testWidgets('a hyphen or a slash lets a compound name stay larger', (
+    tester,
+  ) async {
+    late BuildContext page;
+    await pump(
+      tester,
+      Builder(
+        builder: (context) {
+          page = context;
+          return const SizedBox();
+        },
+      ),
+      textScale: 3.12,
+    );
+    double sizeOf(String text) => wholeWordScaler(
+      page,
+      texts: [text],
+      style: Theme.of(page).textTheme.titleLarge,
+      width: 240,
+    ).scale(20);
+    expect(sizeOf('Carbidopa-Levodopa'), closeTo(sizeOf('Carbidopa-'), 0.01));
+    expect(
+      sizeOf('Carbidopa-Levodopa'),
+      greaterThan(sizeOf('CarbidopaLevodopa') * 1.4),
+    );
+    expect(
+      sizeOf('Carbidopa/levodopa/entacapone'),
+      closeTo(sizeOf('entacapone'), 0.01),
+    );
+  });
+
+  testWidgets('a no-break space keeps a time in one piece', (tester) async {
+    for (final space in ['\u00A0', '\u202F']) {
+      final text = 'Taken at 12:30${space}PM';
+      await pump(
+        tester,
+        Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 248,
+              child: WholeWordText(text, style: const TextStyle(fontSize: 27)),
+            ),
+          ),
+        ),
+        textScale: 3.12,
+      );
+      final time = tester
+          .renderObject<RenderParagraph>(find.text(text))
+          .getBoxesForSelection(
+            TextSelection(baseOffset: 9, extentOffset: text.length),
+          );
+      expect(time.map((box) => box.top).toSet(), hasLength(1));
+    }
+  });
+
+  for (final (name, page) in <(String, Widget)>[
+    ('the appearance page', const AppearancePage()),
+    (
+      'the community resources',
+      const Scaffold(body: SingleChildScrollView(child: CommunityResources())),
+    ),
+  ]) {
+    testWidgets('no word of $name breaks', (tester) async {
+      await pump(tester, page, textScale: 3.12, size: const Size(320, 4000));
+      expect(splitWords(tester), isEmpty);
+    });
+  }
+
+  testWidgets('a phone number stays on one line', (tester) async {
+    const number = '1-800-473-4636';
+    for (final scale in [1.0, 1.5, 2.0, 2.6, 3.12]) {
+      for (final width in [320.0, 402.0]) {
+        await pump(
+          tester,
+          const Scaffold(
+            body: SingleChildScrollView(
+              padding: EdgeInsets.all(20),
+              child: CommunityResources(),
+            ),
+          ),
+          textScale: scale,
+          size: Size(width, 6000),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.textContaining(number),
+        );
+        final start = paragraph.text.toPlainText().indexOf(number);
+        final boxes = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: start, extentOffset: start + number.length),
+        );
+        expect(
+          boxes.map((box) => box.top.round()).toSet(),
+          hasLength(1),
+          reason: 'at $scale, $width points wide',
+        );
+        if (scale > 3) {
+          // The smallest phone has room for the number alone, and the usual one
+          // for the word "Call" before it.
+          expect(paragraph.textScaler.scale(10), greaterThan(15));
+          expect(paragraph.text.toPlainText().contains('Call'), width > 400);
+        }
+      }
+    }
+  });
 
   group('AdaptiveRow', () {
     const name = 'Carbidopa/levodopa extended-release';
@@ -180,13 +339,14 @@ void main() {
       expect(large.left, greaterThanOrEqualTo(0));
       expect(large.right, lessThanOrEqualTo(320));
       expect(
-        large.top,
-        greaterThanOrEqualTo(tester.getRect(find.byTooltip('Back')).bottom),
+        large.left,
+        greaterThanOrEqualTo(tester.getRect(find.byTooltip('Back')).right),
+        reason: 'a title of two lines stands beside the button',
       );
       expect(
         tester.getTopLeft(find.text('First line')).dy,
-        greaterThanOrEqualTo(large.bottom + kTopFadeExtent),
-        reason: 'content starts below the title and the fade',
+        greaterThanOrEqualTo(large.bottom + kTopBarGap),
+        reason: 'content starts below the title',
       );
     });
   });
@@ -211,7 +371,7 @@ void main() {
     testWidgets('shows whole labels at the largest text', (tester) async {
       for (final labels in [
         ['Every day', 'Specific days'],
-        ['Feed', 'Resources'],
+        ['Posts', 'Resources'],
         ['7 days', '30 days', '90 days'],
       ]) {
         int? chosen;
@@ -246,11 +406,11 @@ void main() {
     ) async {
       Widget view() => Scaffold(
         body: FloatingTabsView(
-          labels: const ['Feed', 'Resources'],
+          title: 'Community',
+          labels: const ['Posts', 'Resources'],
           index: 0,
           onChanged: (_) {},
-          semanticLabel: 'View',
-          child: const CustomScrollView(
+          child: const PageScroll.slivers(
             slivers: [
               FloatingTabsInset(),
               SliverToBoxAdapter(child: Text('First post')),
@@ -262,7 +422,7 @@ void main() {
         await pump(tester, view(), textScale: scale);
         expect(
           tester.getTopLeft(find.text('First post')).dy,
-          greaterThan(tester.getRect(find.byType(SegmentedTabs)).bottom + 20),
+          tester.getRect(find.byType(SegmentedTabs)).bottom + 16,
           reason: 'at ${scale}x',
         );
       }
@@ -382,7 +542,7 @@ void main() {
       ),
       textScale: 2.4,
     );
-    const message = 'Levodopa marked as taken at 8:05 AM.';
+    const message = 'Levodopa marked as taken at 8:05\u00A0AM.';
     showAppMessage(context, message, onUndo: () {});
     await tester.pumpAndSettle();
     expectWholeWords(tester, message);
@@ -406,9 +566,13 @@ void main() {
           children: [
             const GroupedRow(title: '3 doses', subtitle: 'This week'),
             const GroupedRow(title: '4 symptoms'),
-            GroupedRow(title: 'Default time', value: '8:00 AM', onTap: () {}),
             GroupedRow(
-              title: 'Health priorities',
+              title: 'Default reminder time',
+              value: '8:00\u00A0AM',
+              onTap: () {},
+            ),
+            GroupedRow(
+              title: 'Home screen',
               trailing: TextButton(onPressed: () {}, child: const Text('Edit')),
             ),
           ],
@@ -419,9 +583,9 @@ void main() {
     expect(find.semantics.byLabel('3 doses\nThis week'), findsOne);
     expect(find.semantics.byLabel('4 symptoms'), findsOne);
     expect(
-      tester.getSemantics(find.text('Default time')),
+      tester.getSemantics(find.text('Default reminder time')),
       matchesSemantics(
-        label: 'Default time\n8:00 AM',
+        label: 'Default reminder time\n8:00\u00A0AM',
         isButton: true,
         isFocusable: true,
         hasTapAction: true,

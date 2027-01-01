@@ -3,11 +3,16 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../utils/haptic_utils.dart';
+import '../widgets/app_feedback.dart' show FieldError;
+import '../widgets/app_modal.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 import '../widgets/weekly_goal.dart';
+import 'recovery_data.dart' show exerciseCountRule;
 
-typedef GoalSave = void Function(int speech, int movement);
+/// Stores the goals. Returns false when the device did not store them.
+typedef GoalSave = Future<bool> Function(int speech, int movement);
 
 /// Opens the weekly goal editor.
 Future<void> showGoalEditorSheet(
@@ -15,10 +20,8 @@ Future<void> showGoalEditorSheet(
   required int speechGoal,
   required int movementGoal,
   required GoalSave onSave,
-}) => showModalBottomSheet<void>(
+}) => showAppSheet<void>(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
   builder: (_) => _GoalEditorSheet(
     speechGoal: speechGoal,
     movementGoal: movementGoal,
@@ -45,6 +48,29 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
   late int _speech = widget.speechGoal;
   late int _movement = widget.movementGoal;
 
+  bool _isSaving = false;
+  bool _hasFailed = false;
+
+  Future<void> _save() async {
+    if (_isSaving) return;
+    setState(() {
+      _isSaving = true;
+      _hasFailed = false;
+    });
+    final isSaved = await widget.onSave(_speech, _movement);
+    if (!mounted) return;
+    if (isSaved) {
+      HapticUtils.success();
+      Navigator.pop(context);
+      return;
+    }
+    HapticUtils.error();
+    setState(() {
+      _isSaving = false;
+      _hasFailed = true;
+    });
+  }
+
   /// A restored backup can hold a goal above the usual maximum. The stepper
   /// needs room for it, or neither of its buttons would work.
   static int _maximumFor(int saved) => math.max(14, saved);
@@ -55,37 +81,35 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
       title: 'Weekly goals',
       action: ModernButton(
         text: 'Save goals',
-        onPressed: () {
-          widget.onSave(_speech, _movement);
-          Navigator.pop(context);
-        },
+        isLoading: _isSaving,
+        onPressed: _save,
       ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Scrolls with the steppers, which large text would push off the
-            // sheet.
-            Text(
-              "Choose how many sessions you'd like to complete each week. "
-              'Motion Coach sessions count as movement. For no goal, choose '
-              'zero.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: AppSpace.s6),
             WeeklyGoalStepper(
               label: 'Movement sessions',
               value: _movement,
               maximum: _maximumFor(widget.movementGoal),
               onChanged: (value) => setState(() => _movement = value),
             ),
-            const SizedBox(height: AppSpace.s6),
+            const SizedBox(height: AppSpace.s3),
             WeeklyGoalStepper(
               label: 'Speech sessions',
               value: _speech,
               maximum: _maximumFor(widget.speechGoal),
               onChanged: (value) => setState(() => _speech = value),
+            ),
+            if (_hasFailed)
+              const FieldError("Couldn't save your goals. Try again."),
+            // After the goals, which large text would otherwise push out of
+            // view.
+            const SizedBox(height: AppSpace.s6),
+            Text(
+              exerciseCountRule,
+              style: Theme.of(context).textTheme.bodyMedium,
             ),
           ],
         ),

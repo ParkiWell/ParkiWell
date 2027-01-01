@@ -1,6 +1,7 @@
 import 'package:motion_engine/motion_engine.dart';
 
 import 'motion_exercise_catalog.dart';
+import 'motion_session_words.dart';
 
 /// Every sentence that the coach can say, exactly as the session says it.
 ///
@@ -12,101 +13,50 @@ import 'motion_exercise_catalog.dart';
 /// This file must not import Flutter, because the script runs it with `dart`.
 Set<String> coachVoiceLines() => <String>{
   ..._sessionLines,
-  ..._framingLines,
-  for (final String part in _bodyParts) ...<String>[
-    'Move back to show your $part',
-    "The camera can't see your $part clearly",
-  ],
-  ..._coachLines,
+  ...FramingLines.all,
   ..._tutorialLines,
+  for (int count = 1; count <= mostCounted; count += 1) countLine(count),
+  for (final ExercisePraise praise in ExercisePraise.values) praiseFor(praise),
   for (final MotionExerciseDefinition exercise
-      in motionExerciseCatalog) ...<String>[
-    exercise.instructions,
+      in measurableExercises) ...<String>[
+    exercise.setupHint,
     restLine(exercise),
-    exercise.engineSpec.cues.amplitude,
-    exercise.engineSpec.cues.tempo,
-    exercise.engineSpec.cues.smoothness,
-    exercise.engineSpec.cues.positive,
-    wordingFor(exercise.exerciseId).expectedCue,
-    wordingFor(exercise.exerciseId).bothSidesCue,
+    exercise.goingOut,
+    exercise.goingOutOther,
+    exercise.comingBack,
+    completedLine(exercise.maximumRecordingRepetitions),
+    for (final ExerciseCueKind kind in promptsOf(exercise))
+      promptFor(kind, exercise),
   ],
+  // The exercise page reads these aloud, also for an exercise that the camera
+  // does not coach.
+  for (final MotionExerciseDefinition exercise in motionExerciseCatalog)
+    exercise.instructions,
 };
-
-/// Said when a rest starts, about the exercise after it.
-String restLine(MotionExerciseDefinition exercise) =>
-    'Take a short rest. Next: ${wordingFor(exercise.exerciseId).plural}. '
-    '${exercise.setupHint}';
 
 /// Said by `motion_session_screen.dart`.
 const List<String> _sessionLines = <String>[
-  'Three. Two. One.',
-  "Continue when you're ready.",
-  'Thirty seconds left. The exercise will end automatically.',
-  'Your session has ended.',
-];
-
-/// Written in `motion_session_framing.dart`.
-const List<String> _framingLines = <String>[
-  'Come back into view',
-  'Sit where the camera can see you',
-  'Stand where the camera can see you',
-  'Make sure only you are in view',
-  'Come a little closer',
-  "You're in view.",
+  SessionLines.readyForHand,
+  SessionLines.readyForTap,
+  SessionLines.startsByItself,
+  SessionLines.startsWhenPlaced,
+  SessionLines.countdown,
+  SessionLines.goOn,
+  SessionLines.away,
+  SessionLines.tooSmall,
+  SessionLines.endsSoon,
+  SessionLines.endsUnlessMoving,
+  SessionLines.ended,
+  SessionLines.routineDone,
 ];
 
 /// Said by `motion_tutorial_screen.dart`, next to lines of the lists above.
-const List<String> _tutorialLines = <String>[
-  'Watch the instructor. The ring fills as the arms go up, and the check mark '
-      'shows the full range.',
-  'Your turn. Raise both arms, then lower them.',
-  'One repetition counted.',
-  "Now move with the instructor. The white marker shows the instructor's pace.",
-  'Your turn. Raise your arms, and the instructor moves with you. Do two '
-      'repetitions.',
-  'Two repetitions counted.',
-  'Next, see how a suggestion works. The instructor raises both arms only '
-      'halfway.',
-  'Your turn. Raise your arms only halfway, then lower them.',
-  'That was a full movement. Try raising your arms only halfway.',
-  'That movement was too small to count. Raise your arms a little higher, if '
-      'comfortable.',
-  'Orange shows your movement, and blue shows the guide. Raise your arms a '
-      'little higher, if comfortable.',
-  'The tutorial is complete. During a session, tap the pause button whenever '
-      'you need a break.',
-];
-
-const List<String> _bodyParts = <String>[
-  'face',
-  'shoulders',
-  'elbows',
-  'hands',
-  'hips',
-  'knees',
-  'feet',
-];
-
-/// Written in the engine's `live_exercise_coach.dart`.
-const List<String> _coachLines = <String>[
-  'Keep going at your own pace.',
-  "Start gently when you're ready.",
-  "When you're ready, return to the starting position.",
-  'Try that again, a little slower.',
-  'Your range of motion increased.',
-  'Your pace was slower this time.',
-  'That repetition was smoother.',
-  'Your upper body stayed upright.',
-  'Your arms were straighter this time.',
-  'Both sides moved together.',
-  'Your largest range of motion this session.',
-  "You reached the guide's full range.",
-  'Sit tall as you move.',
-  'Hold your support and stay tall.',
-  'Keep the bend small and easy.',
-  'Use your other side for the next repetition.',
-  'Keep your arms a little straighter, if comfortable.',
-  'Keep the lifted leg a little straighter, if comfortable.',
-  'Move both sides evenly, if comfortable.',
-  'Move a little slower on the next repetition.',
+final List<String> _tutorialLines = <String>[
+  SessionLines.inPosition,
+  TutorialLines.sign,
+  TutorialLines.goOn,
+  TutorialLines.pause,
+  TutorialLines.done,
+  completedLine(1),
+  seatedArmRaiseExercise.framing!,
 ];

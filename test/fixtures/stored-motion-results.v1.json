@@ -1,0 +1,820 @@
+[
+ {
+  "id": "arm-raises",
+  "completed_at": "2026-12-20T17:00:00.000Z",
+  "routine_id": "check:seated_bilateral_lateral_arm_raise",
+  "routine_name": "Arm raises",
+  "engine_version": "0.5.0",
+  "overall_score": 55.30416595562534,
+  "assessed_steps": 1,
+  "total_steps": 1,
+  "strengths": [],
+  "focus_areas": [],
+  "steps": [
+   {
+    "exercise_id": "seated_bilateral_lateral_arm_raise",
+    "assessed": true,
+    "coverage": 1.0,
+    "completed_repetitions": 4,
+    "target_repetitions": 5,
+    "status": "completed",
+    "overall_score": 55.30416595562534,
+    "range_score": null,
+    "tempo_score": null,
+    "smoothness_score": null,
+    "symmetry_score": null,
+    "repetitions": [
+     {
+      "index": 1,
+      "side": "both",
+      "rom_deg": 41.709250832139915,
+      "rom_pct": 46.81172932900104,
+      "tempo_s": 4.338,
+      "score": 43.556506660001595
+     },
+     {
+      "index": 2,
+      "side": "both",
+      "rom_deg": 58.348477004049,
+      "rom_pct": 65.48650617738386,
+      "tempo_s": 5.306,
+      "score": 72.28693258059053
+     },
+     {
+      "index": 3,
+      "side": "both",
+      "rom_deg": 34.296388397844474,
+      "rom_pct": 38.49201840386586,
+      "tempo_s": 4.404,
+      "score": 30.756951390562865
+     },
+     {
+      "index": 4,
+      "side": "both",
+      "rom_deg": 59.697514618768245,
+      "rom_pct": 67.00057757437516,
+      "tempo_s": 5.505,
+      "score": 74.61627319134638
+     }
+    ],
+    "reason_codes": [],
+    "cue_counts": {}
+   }
+  ],
+  "report": {
+   "schema_version": "session-report.v1",
+   "exercise_id": "seated_bilateral_lateral_arm_raise",
+   "headline": "Your arm raises partly matched the reference movement.",
+   "overview": {
+    "kind": "overview",
+    "title": "Overview",
+    "text": "You completed 4 arm raises in 26 seconds.",
+    "evidence": {
+     "repetitions": 4,
+     "duration_s": 26
+    }
+   },
+   "sections": [
+    {
+     "kind": "timing",
+     "title": "Pace",
+     "text": "A typical repetition took about 4.9 seconds, similar to the 5.3 seconds in the reference video. Raising your arms took about 1.8 seconds, and lowering them took about 2.0 seconds. You held the farthest position for about 1.0 seconds.",
+     "evidence": {
+      "repetition_s": 4.9,
+      "reference_s": 5.3,
+      "out_s": 1.8,
+      "back_s": 2.0,
+      "hold_s": 1.0
+     }
+    },
+    {
+     "kind": "steadiness",
+     "title": "Smoothness",
+     "text": "Your movement was smooth, without noticeable pauses.",
+     "evidence": {}
+    },
+    {
+     "kind": "form",
+     "title": "Body position",
+     "text": "Your elbow position was similar to that in the reference video, and your upper body did not lean noticeably to either side.",
+     "evidence": {}
+    },
+    {
+     "kind": "limits",
+     "title": "What was not measured",
+     "text": "Leaning forward or backward is not measured, because it cannot be judged accurately from the front. Move within a comfortable range, and stop if you feel pain, dizziness, or shortness of breath.",
+     "evidence": {}
+    }
+   ],
+   "focus_points": [
+    {
+     "code": "range",
+     "title": "Range of motion",
+     "suggestion": "Your typical range of motion when raising your arms was 56% of the range in the reference video. If comfortable, raise your arms slightly higher before lowering them.",
+     "evidence": {
+      "range_percent": 56
+     }
+    }
+   ],
+   "repetitions": [
+    {
+     "index": 1,
+     "start_ms": 400,
+     "peak_ms": 2536,
+     "end_ms": 4738,
+     "side": "both",
+     "range_ratio": 0.4681172932900104,
+     "left_deg": 37.96835975211973,
+     "right_deg": 29.460421026150733,
+     "duration_s": 4.338,
+     "tempo_ratio": 0.8228472151898732,
+     "note": "Smaller range than the reference.",
+     "is_best": false,
+     "needs_attention": false
+    },
+    {
+     "index": 2,
+     "start_ms": 7674,
+     "peak_ms": 10177,
+     "end_ms": 12980,
+     "side": "both",
+     "range_ratio": 0.6548650617738385,
+     "left_deg": 49.98173776291978,
+     "right_deg": 44.15207836165152,
+     "duration_s": 5.306,
+     "tempo_ratio": 1.0064608860759492,
+     "note": "Smaller range than the reference.",
+     "is_best": false,
+     "needs_attention": false
+    },
+    {
+     "index": 3,
+     "start_ms": 14081,
+     "peak_ms": 15883,
+     "end_ms": 18485,
+     "side": "both",
+     "range_ratio": 0.38492018403865863,
+     "left_deg": 31.299807856386593,
+     "right_deg": 24.405381847090595,
+     "duration_s": 4.404,
+     "tempo_ratio": 0.8353663291139238,
+     "note": "Smaller range than the reference.",
+     "is_best": false,
+     "needs_attention": true
+    },
+    {
+     "index": 4,
+     "start_ms": 20354,
+     "peak_ms": 23724,
+     "end_ms": 25859,
+     "side": "both",
+     "range_ratio": 0.6700057757437515,
+     "left_deg": 51.21174252280135,
+     "right_deg": 44.895266464411705,
+     "duration_s": 5.505,
+     "tempo_ratio": 1.0442079113924048,
+     "note": "Smaller range than the reference.",
+     "is_best": true,
+     "needs_attention": false
+    }
+   ],
+   "confidence": "high",
+   "confidence_reason": "You were clearly in view.",
+   "match": "match",
+   "likely_exercise_id": null,
+   "provenance": "measuredFootage",
+   "provenance_label": "Your movement was compared with measurements from the reference video",
+   "score": 55.30416595562534
+  }
+ },
+ {
+  "id": "arm-raises-full",
+  "completed_at": "2026-12-19T17:00:00.000Z",
+  "routine_id": "check:seated_bilateral_lateral_arm_raise",
+  "routine_name": "Arm raises",
+  "engine_version": "0.5.0",
+  "overall_score": 90.70088194763176,
+  "assessed_steps": 1,
+  "total_steps": 1,
+  "strengths": [],
+  "focus_areas": [],
+  "steps": [
+   {
+    "exercise_id": "seated_bilateral_lateral_arm_raise",
+    "assessed": true,
+    "coverage": 1.0,
+    "completed_repetitions": 4,
+    "target_repetitions": 5,
+    "status": "completed",
+    "overall_score": 90.70088194763176,
+    "range_score": null,
+    "tempo_score": null,
+    "smoothness_score": null,
+    "symmetry_score": null,
+    "repetitions": [
+     {
+      "index": 1,
+      "side": "both",
+      "rom_deg": 56.18103660663305,
+      "rom_pct": 63.05391313875764,
+      "tempo_s": 4.471,
+      "score": 68.54448175193482
+     },
+     {
+      "index": 2,
+      "side": "both",
+      "rom_deg": 78.13242362614702,
+      "rom_pct": 87.69071114045683,
+      "tempo_s": 5.305,
+      "score": 98.57889916335805
+     },
+     {
+      "index": 3,
+      "side": "both",
+      "rom_deg": 75.86517496246711,
+      "rom_pct": 85.14609984564213,
+      "tempo_s": 4.571,
+      "score": 95.68014687523419
+     },
+     {
+      "index": 4,
+      "side": "both",
+      "rom_deg": 80.67360508187019,
+      "rom_pct": 90.54276664631898,
+      "tempo_s": 5.639,
+      "score": 100.0
+     }
+    ],
+    "reason_codes": [],
+    "cue_counts": {}
+   }
+  ],
+  "report": {
+   "schema_version": "session-report.v1",
+   "exercise_id": "seated_bilateral_lateral_arm_raise",
+   "headline": "Your arm raises closely matched the reference movement.",
+   "overview": {
+    "kind": "overview",
+    "title": "Overview",
+    "text": "You completed 4 arm raises in 26 seconds.",
+    "evidence": {
+     "repetitions": 4,
+     "duration_s": 26
+    }
+   },
+   "sections": [
+    {
+     "kind": "range",
+     "title": "Range of motion",
+     "text": "Your typical range of motion when raising your arms was 86% of the range in the reference video. Individual repetitions ranged from 63% to 91%.",
+     "evidence": {
+      "range_percent": 86,
+      "smallest_percent": 63,
+      "largest_percent": 91
+     }
+    },
+    {
+     "kind": "timing",
+     "title": "Pace",
+     "text": "A typical repetition took about 4.9 seconds, similar to the 5.3 seconds in the reference video. Raising your arms took about 1.9 seconds, and lowering them took about 2.1 seconds. You held the farthest position for about 1.1 seconds.",
+     "evidence": {
+      "repetition_s": 4.9,
+      "reference_s": 5.3,
+      "out_s": 1.9,
+      "back_s": 2.1,
+      "hold_s": 1.1
+     }
+    },
+    {
+     "kind": "steadiness",
+     "title": "Smoothness",
+     "text": "Your movement was smooth, without noticeable pauses.",
+     "evidence": {}
+    },
+    {
+     "kind": "form",
+     "title": "Body position",
+     "text": "Your elbow position was similar to that in the reference video, and your upper body did not lean noticeably to either side.",
+     "evidence": {}
+    },
+    {
+     "kind": "limits",
+     "title": "What was not measured",
+     "text": "Leaning forward or backward is not measured, because it cannot be judged accurately from the front. Move within a comfortable range, and stop if you feel pain, dizziness, or shortness of breath.",
+     "evidence": {}
+    }
+   ],
+   "focus_points": [],
+   "repetitions": [
+    {
+     "index": 1,
+     "start_ms": 300,
+     "peak_ms": 2536,
+     "end_ms": 4771,
+     "side": "both",
+     "range_ratio": 0.6305391313875764,
+     "left_deg": 51.93887959573067,
+     "right_deg": 39.44885026869408,
+     "duration_s": 4.471,
+     "tempo_ratio": 0.8480751265822783,
+     "note": "Smaller range than the reference.",
+     "is_best": false,
+     "needs_attention": true
+    },
+    {
+     "index": 2,
+     "start_ms": 7541,
+     "peak_ms": 10277,
+     "end_ms": 12846,
+     "side": "both",
+     "range_ratio": 0.8769071114045682,
+     "left_deg": 67.1132369827304,
+     "right_deg": 59.921132693534844,
+     "duration_s": 5.305,
+     "tempo_ratio": 1.0062712025316454,
+     "note": "Slightly smaller range than the reference.",
+     "is_best": false,
+     "needs_attention": false
+    },
+    {
+     "index": 3,
+     "start_ms": 13881,
+     "peak_ms": 15949,
+     "end_ms": 18452,
+     "side": "both",
+     "range_ratio": 0.8514609984564212,
+     "left_deg": 69.9554997861312,
+     "right_deg": 56.66499511018135,
+     "duration_s": 4.571,
+     "tempo_ratio": 0.867043481012658,
+     "note": "Slightly smaller range than the reference.",
+     "is_best": false,
+     "needs_attention": false
+    },
+    {
+     "index": 4,
+     "start_ms": 20220,
+     "peak_ms": 23724,
+     "end_ms": 25859,
+     "side": "both",
+     "range_ratio": 0.9054276664631898,
+     "left_deg": 71.0149075592988,
+     "right_deg": 61.565853654496365,
+     "duration_s": 5.639,
+     "tempo_ratio": 1.0696255063291138,
+     "note": "Range and pace similar to the reference.",
+     "is_best": true,
+     "needs_attention": false
+    }
+   ],
+   "confidence": "high",
+   "confidence_reason": "You were clearly in view.",
+   "match": "match",
+   "likely_exercise_id": null,
+   "provenance": "measuredFootage",
+   "provenance_label": "Your movement was compared with measurements from the reference video",
+   "score": 90.70088194763176
+  }
+ },
+ {
+  "id": "one-reach",
+  "completed_at": "2026-12-18T17:00:00.000Z",
+  "routine_id": "check:seated_bilateral_forward_reach",
+  "routine_name": "Forward reaches",
+  "engine_version": "0.5.0",
+  "overall_score": null,
+  "assessed_steps": 1,
+  "total_steps": 1,
+  "strengths": [],
+  "focus_areas": [],
+  "steps": [
+   {
+    "exercise_id": "seated_bilateral_forward_reach",
+    "assessed": true,
+    "coverage": 1.0,
+    "completed_repetitions": 1,
+    "target_repetitions": 5,
+    "status": "completed",
+    "overall_score": null,
+    "range_score": null,
+    "tempo_score": null,
+    "smoothness_score": null,
+    "symmetry_score": null,
+    "repetitions": [
+     {
+      "index": 1,
+      "side": "both",
+      "rom_deg": 77.40015335987263,
+      "rom_pct": 120.0002377672444,
+      "tempo_s": 2.202,
+      "score": 100.0
+     }
+    ],
+    "reason_codes": [
+     "single_rep"
+    ],
+    "cue_counts": {}
+   }
+  ],
+  "report": {
+   "schema_version": "session-report.v1",
+   "exercise_id": "seated_bilateral_forward_reach",
+   "headline": "Your repetition closely matched the reference movement.",
+   "overview": {
+    "kind": "overview",
+    "title": "Overview",
+    "text": "You completed 1 repetition in 6 seconds.",
+    "evidence": {
+     "repetitions": 1,
+     "duration_s": 6
+    }
+   },
+   "sections": [
+    {
+     "kind": "range",
+     "title": "Range of motion",
+     "text": "Your range of motion when reaching forward was 120% of the range in the reference video.",
+     "evidence": {
+      "range_percent": 120
+     }
+    },
+    {
+     "kind": "timing",
+     "title": "Pace",
+     "text": "The repetition took about 2.2 seconds, similar to the 2.4 seconds in the reference video.",
+     "evidence": {
+      "repetition_s": 2.2,
+      "reference_s": 2.4
+     }
+    },
+    {
+     "kind": "steadiness",
+     "title": "Smoothness",
+     "text": "Your movement was smooth, without noticeable pauses.",
+     "evidence": {}
+    },
+    {
+     "kind": "sides",
+     "title": "Left and right sides",
+     "text": "Your range of motion was similar on both sides: about 70 degrees on the left and 66 degrees on the right.",
+     "evidence": {
+      "left_deg": 70,
+      "right_deg": 66
+     }
+    },
+    {
+     "kind": "form",
+     "title": "Body position",
+     "text": "Your elbow position was similar to that in the reference video, and your upper body did not lean noticeably to either side.",
+     "evidence": {}
+    },
+    {
+     "kind": "limits",
+     "title": "What was not measured",
+     "text": "1 movement was not included because the recording started or stopped partway through. Leaning forward or backward is not measured, because it cannot be judged accurately from the front. Move within a comfortable range, and stop if you feel pain, dizziness, or shortness of breath.",
+     "evidence": {
+      "recording_edge_count": 1
+     }
+    }
+   ],
+   "focus_points": [
+    {
+     "code": "return_pace",
+     "title": "Pace of the return",
+     "suggestion": "Reaching forward took about 1.0 seconds, and bringing your arms back took about 0.6 seconds. Try taking the same time for both.",
+     "evidence": {
+      "out_s": 1.0,
+      "back_s": 0.6
+     }
+    }
+   ],
+   "repetitions": [
+    {
+     "index": 1,
+     "start_ms": 67,
+     "peak_ms": 1502,
+     "end_ms": 2269,
+     "side": "both",
+     "range_ratio": 1.200002377672444,
+     "left_deg": 69.54507967181296,
+     "right_deg": 65.95704315395281,
+     "duration_s": 2.202,
+     "tempo_ratio": 0.9294921126760564,
+     "note": "Larger range than the reference.",
+     "is_best": false,
+     "needs_attention": false
+    }
+   ],
+   "confidence": "partial",
+   "confidence_reason": "There were only a few repetitions to compare, so the results are approximate.",
+   "match": "match",
+   "likely_exercise_id": null,
+   "provenance": "measuredFootage",
+   "provenance_label": "Your movement was compared with measurements from the reference video",
+   "score": null
+  }
+ },
+ {
+  "id": "marching",
+  "completed_at": "2026-12-17T17:00:00.000Z",
+  "routine_id": "check:seated_alternating_march",
+  "routine_name": "Marching",
+  "engine_version": "0.5.0",
+  "overall_score": null,
+  "assessed_steps": 1,
+  "total_steps": 1,
+  "strengths": [],
+  "focus_areas": [],
+  "steps": [
+   {
+    "exercise_id": "seated_alternating_march",
+    "assessed": true,
+    "coverage": 1.0,
+    "completed_repetitions": 4,
+    "target_repetitions": 8,
+    "status": "completed",
+    "overall_score": null,
+    "range_score": null,
+    "tempo_score": null,
+    "smoothness_score": null,
+    "symmetry_score": null,
+    "repetitions": [
+     {
+      "index": 1,
+      "side": "left",
+      "rom_deg": 12.495893553373108,
+      "rom_pct": 50.005505875815274,
+      "tempo_s": 1.666,
+      "score": 48.4700090397158
+     },
+     {
+      "index": 2,
+      "side": "right",
+      "rom_deg": 12.49586959580327,
+      "rom_pct": 50.00541000348776,
+      "tempo_s": 1.666,
+      "score": 48.46986154382732
+     },
+     {
+      "index": 3,
+      "side": "left",
+      "rom_deg": 12.49586959580327,
+      "rom_pct": 50.00541000348776,
+      "tempo_s": 1.666,
+      "score": 48.46986154382732
+     },
+     {
+      "index": 4,
+      "side": "right",
+      "rom_deg": 12.495869595818291,
+      "rom_pct": 50.005410003547865,
+      "tempo_s": 1.666,
+      "score": 48.4698615439198
+     }
+    ],
+    "reason_codes": [],
+    "cue_counts": {}
+   }
+  ],
+  "report": {
+   "schema_version": "session-report.v1",
+   "exercise_id": "seated_alternating_march",
+   "headline": "Your marching steps differed from the reference movement.",
+   "overview": {
+    "kind": "overview",
+    "title": "Overview",
+    "text": "You completed 4 marching steps in 13 seconds.",
+    "evidence": {
+     "repetitions": 4,
+     "duration_s": 13
+    }
+   },
+   "sections": [
+    {
+     "kind": "timing",
+     "title": "Pace",
+     "text": "A typical repetition took about 1.7 seconds, similar to the 1.8 seconds in the reference movement. Lifting your knee took about 0.7 seconds, and lowering it took about 0.7 seconds.",
+     "evidence": {
+      "repetition_s": 1.7,
+      "reference_s": 1.8,
+      "out_s": 0.7,
+      "back_s": 0.7
+     }
+    },
+    {
+     "kind": "steadiness",
+     "title": "Smoothness",
+     "text": "Your movement was smooth, without noticeable pauses.",
+     "evidence": {}
+    },
+    {
+     "kind": "sides",
+     "title": "Left and right sides",
+     "text": "Your range of motion was similar on both sides: about 12 degrees on the left and 12 degrees on the right.",
+     "evidence": {
+      "left_deg": 12,
+      "right_deg": 12
+     }
+    },
+    {
+     "kind": "sequence",
+     "title": "First to last repetition",
+     "text": "Your range of motion stayed consistent from the first repetition to the last.",
+     "evidence": {}
+    },
+    {
+     "kind": "form",
+     "title": "Body position",
+     "text": "Your upper body did not lean noticeably to either side.",
+     "evidence": {}
+    },
+    {
+     "kind": "limits",
+     "title": "What was not measured",
+     "text": "The reference movement for this exercise was not measured from a person, so the comparisons are approximate. Move within a comfortable range, and stop if you feel pain, dizziness, or shortness of breath.",
+     "evidence": {}
+    }
+   ],
+   "focus_points": [
+    {
+     "code": "range",
+     "title": "Range of motion",
+     "suggestion": "Your typical range of motion when lifting your knee was 50% of the reference range. If comfortable, lift each knee slightly higher while sitting tall.",
+     "evidence": {
+      "range_percent": 50
+     }
+    }
+   ],
+   "repetitions": [
+    {
+     "index": 1,
+     "start_ms": 967,
+     "peak_ms": 1733,
+     "end_ms": 2633,
+     "side": "left",
+     "range_ratio": 0.5000550587581527,
+     "left_deg": 10.019447281675113,
+     "right_deg": 3.565676820471708e-7,
+     "duration_s": 1.666,
+     "tempo_ratio": 0.9255555555555559,
+     "note": "Smaller range than the reference.",
+     "is_best": true,
+     "needs_attention": false
+    },
+    {
+     "index": 2,
+     "start_ms": 3967,
+     "peak_ms": 4767,
+     "end_ms": 5633,
+     "side": "right",
+     "range_ratio": 0.5000541000348776,
+     "left_deg": 3.5656771046888025e-7,
+     "right_deg": 10.019447281675113,
+     "duration_s": 1.666,
+     "tempo_ratio": 0.9255555555555559,
+     "note": "Smaller range than the reference.",
+     "is_best": false,
+     "needs_attention": true
+    },
+    {
+     "index": 3,
+     "start_ms": 6967,
+     "peak_ms": 7767,
+     "end_ms": 8633,
+     "side": "left",
+     "range_ratio": 0.5000541000348776,
+     "left_deg": 10.019447281675113,
+     "right_deg": 3.5656771046888025e-7,
+     "duration_s": 1.666,
+     "tempo_ratio": 0.9255555555555559,
+     "note": "Smaller range than the reference.",
+     "is_best": false,
+     "needs_attention": false
+    },
+    {
+     "index": 4,
+     "start_ms": 9967,
+     "peak_ms": 10767,
+     "end_ms": 11633,
+     "side": "right",
+     "range_ratio": 0.5000541000354787,
+     "left_deg": 1.2996997611480765e-7,
+     "right_deg": 10.019447281675113,
+     "duration_s": 1.666,
+     "tempo_ratio": 0.9255555555555559,
+     "note": "Smaller range than the reference.",
+     "is_best": false,
+     "needs_attention": false
+    }
+   ],
+   "confidence": "high",
+   "confidence_reason": "You were clearly in view.",
+   "match": "match",
+   "likely_exercise_id": null,
+   "provenance": "draftModel",
+   "provenance_label": "Your movement was compared with an estimated reference movement",
+   "score": null
+  }
+ },
+ {
+  "id": "routine",
+  "completed_at": "2026-12-16T17:00:00.000Z",
+  "routine_id": "seated_foundation",
+  "routine_name": "Seated foundation",
+  "engine_version": "0.5.0",
+  "overall_score": 80.0,
+  "ended_early": true,
+  "assessed_steps": 1,
+  "total_steps": 3,
+  "strengths": [
+   "Your range of motion was close to the reference movement.",
+   "Your pace was close to the reference movement.",
+   "Your repetitions were generally smooth.",
+   "Your movement was similar on both sides."
+  ],
+  "focus_areas": [
+   "If comfortable, try a slightly larger range of motion.",
+   "Try to keep a steady, comfortable pace.",
+   "Try to make each repetition one continuous movement.",
+   "If comfortable, try to move both sides through a similar range.",
+   "You were out of view for part of the session. Keep your whole body in view of the camera."
+  ],
+  "steps": [
+   {
+    "exercise_id": "seated_bilateral_lateral_arm_raise",
+    "assessed": true,
+    "coverage": 0.99,
+    "completed_repetitions": 3,
+    "target_repetitions": 3,
+    "status": "completed",
+    "overall_score": 80.0,
+    "range_score": 78.0,
+    "tempo_score": 95.0,
+    "smoothness_score": 99.0,
+    "symmetry_score": 96.0,
+    "repetitions": [
+     {
+      "index": 1,
+      "side": "both",
+      "rom_deg": 80.1,
+      "rom_pct": 90.0,
+      "tempo_s": 2.4,
+      "score": 80.0
+     },
+     {
+      "index": 2,
+      "side": "both",
+      "rom_deg": 80.1,
+      "rom_pct": 90.0,
+      "tempo_s": 2.4,
+      "score": 80.0
+     },
+     {
+      "index": 3,
+      "side": "both",
+      "rom_deg": 80.1,
+      "rom_pct": 90.0,
+      "tempo_s": 2.4,
+      "score": 80.0
+     }
+    ],
+    "reason_codes": [],
+    "cue_counts": {}
+   },
+   {
+    "exercise_id": "seated_bilateral_forward_reach",
+    "assessed": false,
+    "coverage": 0.99,
+    "completed_repetitions": 1,
+    "target_repetitions": 3,
+    "status": "ended_early",
+    "overall_score": null,
+    "range_score": null,
+    "tempo_score": null,
+    "smoothness_score": null,
+    "symmetry_score": null,
+    "repetitions": [],
+    "reason_codes": [
+     "low_coverage"
+    ],
+    "cue_counts": {}
+   },
+   {
+    "exercise_id": "seated_bilateral_elbow_flexion",
+    "assessed": false,
+    "coverage": 0.99,
+    "completed_repetitions": 0,
+    "target_repetitions": 3,
+    "status": "not_started",
+    "overall_score": null,
+    "range_score": null,
+    "tempo_score": null,
+    "smoothness_score": null,
+    "symmetry_score": null,
+    "repetitions": [],
+    "reason_codes": [],
+    "cue_counts": {}
+   }
+  ]
+ }
+]

@@ -4,49 +4,102 @@ import '../home/dose_recorder.dart' show DoseMark;
 import '../home/dose_words.dart';
 import '../home/drawn_check.dart';
 import '../services/today_plan.dart';
-import '../services/tutorial_targets.dart';
+import '../settings/reminder_state.dart' show RemindersRow;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/date_words.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
-import '../widgets/canvas_rows.dart' show RowChevron;
+import '../widgets/app_feedback.dart';
+import '../widgets/canvas_rows.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
-import 'day_words.dart' show clockTime;
+import '../widgets/page_scroll.dart' show bringClearOfMessage;
+import '../widgets/updates_while_shown.dart';
 import 'dose_day_listener.dart';
 import 'dose_history_screen.dart';
+import 'editSchedule.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
 import 'medication_detail_screen.dart';
-import 'settling_recorder.dart';
+import 'medication_name.dart';
+import 'record_doses.dart';
 
-/// Every saved medication with its schedule and its next dose.
+/// Every saved medication with its schedule and its next dose, and below them the
+/// inactive ones.
 class ScheduleScreen extends StatefulWidget {
-  const ScheduleScreen({super.key});
+  const ScheduleScreen({super.key, this.addedId});
+
+  /// The medication that was just added. The page opens with it in view.
+  final String? addedId;
 
   @override
   State<ScheduleScreen> createState() => _ScheduleScreenState();
 }
 
 class _ScheduleScreenState extends State<ScheduleScreen>
-    with HealthRecordsListener, DoseDayListener {
+    with UpdatesWhileShown, HealthRecordsListener, DoseDayListener {
   List<_Medication> _due = const [];
   List<_Medication> _later = const [];
+  List<MedicationEntry> _stopped = const [];
+
+  /// See [repeatedNames].
+  List<String> _repeated = const [];
 
   bool _hasRecords = false;
 
-  bool get _isEmpty => _due.isEmpty && _later.isEmpty;
+  late String? _addedId = widget.addedId;
+  final GlobalKey _added = GlobalKey();
+
+  Key _keyOf(String id) => id == _addedId ? _added : ValueKey(id);
+
+  @override
+  void initState() {
+    super.initState();
+    if (_addedId != null) bringClearOfMessage(() => _added.currentContext);
+  }
+
+  Future<void> _add() async {
+    final id = await Navigator.of(context).push(
+      MaterialPageRoute<String>(
+        builder: (_) => const EditScheduleScreen(isAboveList: true),
+      ),
+    );
+    if (id == null || !mounted) return;
+    setState(() => _addedId = id);
+    bringClearOfMessage(() => _added.currentContext);
+  }
+
+  bool get _isEmpty => _due.isEmpty && _later.isEmpty && _stopped.isEmpty;
 
   @override
   void readRecords() {
     readDoses();
-    _hasRecords = readDoseRecords(singleton.medicationEvents).isNotEmpty;
+    _hasRecords = singleton.doses.all.isNotEmpty;
     final now = DateTime.now();
+    final entries = MedicationEntry.readAll(singleton);
+    _repeated = repeatedNames(entries);
+    _stopped = [
+      for (final entry in entries)
+        if (entry.isStopped) entry,
+    ]..sort((a, b) => b.endsAt!.compareTo(a.endsAt!));
     final all = [
-      for (final entry in MedicationEntry.readAll(singleton))
-        _Medication(entry, MedicationDay(day.forSchedule(entry.id)), now),
+      for (final entry in entries.where((entry) => !entry.isStopped))
+        _Medication(
+          entry,
+          MedicationDay(day.forSchedule(entry.id)),
+          now,
+          later: laterDose(
+            schedule: singleton.schedule,
+            scheduleIds: singleton.scheduleIDs,
+            scheduleId: entry.id,
+            now: now,
+          ),
+          lastTaken: entry.isAsNeeded ? lastTaken(singleton, entry.id) : null,
+        ),
     ];
     // A medication that was just marked keeps its place until the check has
     // drawn, so no other button moves under the finger.
@@ -65,12 +118,25 @@ class _ScheduleScreenState extends State<ScheduleScreen>
     ).push(MaterialPageRoute<void>(builder: (_) => const DoseHistoryScreen()));
   }
 
-  void _openMedication(_Medication item) {
+  void _openMedication(MedicationEntry entry) {
     HapticUtils.lightImpact();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => MedicationDetailScreen(scheduleId: item.entry.id),
+        builder: (_) => MedicationDetailScreen(scheduleId: entry.id),
       ),
+    );
+  }
+
+  Future<void> _restart(MedicationEntry entry) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final isDone = await singleton.restartMedication(entry.id);
+    if (!messenger.mounted) return;
+    isDone ? HapticUtils.mediumImpact() : HapticUtils.error();
+    showAppMessageOn(
+      messenger,
+      isDone
+          ? 'Tracking resumed for ${entry.name}'
+          : "Couldn't resume tracking. Try again.",
     );
   }
 
@@ -78,35 +144,32 @@ class _ScheduleScreenState extends State<ScheduleScreen>
   Widget build(BuildContext context) {
     return AppPage(
       title: 'Medications',
-      dock: KeyedSubtree(
-        key: TutorialTargets.scheduleAddMedicationKey,
-        child: ModernButton(
-          text: 'Add a medication',
-          icon: AppIcons.add,
-          // The list stays under the form, so finishing returns here.
-          onPressed: () =>
-              Navigator.of(context).pushNamed('/editScheduleScreen'),
-        ),
+      dock: ModernButton(
+        text: _due.isEmpty && _later.isEmpty
+            ? 'Add a medication'
+            : 'Add another medication',
+        icon: AppIcons.add,
+        prefersOneLine: true,
+        onPressed: _add,
       ),
       // AppPage reports the extent of its bars through MediaQuery, so the
       // padding needs a context below the page.
       body: Builder(
         builder: (context) => _isEmpty
-            ? SingleChildScrollView(
-                padding: pagePadding(context),
+            ? PageScroll(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const EmptyState(
-                      title: 'No medications added',
+                      title: 'No medications yet',
                       body:
-                          'Add a medication to view its schedule and keep '
-                          'track of your doses.',
+                          'Add your medications to start tracking your daily '
+                          'doses.',
                     ),
                     // Records stay after the last medication was deleted.
                     if (_hasRecords) ...[
                       const SizedBox(height: AppSpace.s4),
-                      _HistoryButton(onPressed: _openHistory),
+                      CanvasRow(title: 'Dose history', onTap: _openHistory),
                     ],
                   ],
                 ),
@@ -118,12 +181,26 @@ class _ScheduleScreenState extends State<ScheduleScreen>
 
   Widget _buildList(BuildContext context) {
     final padding = pagePadding(context);
-    return CustomScrollView(
+    final repeatedNote = Text(
+      '${joinWords(_repeated)} ${_repeated.length == 1 ? 'is' : 'are'} listed '
+      'more than once. Check that each schedule is right.',
+      style: Theme.of(context).textTheme.bodyLarge,
+    );
+    // With large text the note would push the doses out of the first view.
+    final noteLast = usesLargeText(context) && _due.isNotEmpty;
+    return PageScroll.slivers(
       slivers: [
         SliverPadding(
           padding: padding,
           sliver: SliverMainAxisGroup(
             slivers: [
+              if (_repeated.isNotEmpty && !noteLast)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpace.s6),
+                    child: repeatedNote,
+                  ),
+                ),
               if (_due.isNotEmpty) ...[
                 const SliverToBoxAdapter(
                   child: Padding(
@@ -138,15 +215,22 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                   itemBuilder: (context, index) {
                     final item = _due[index];
                     return _DueCard(
-                      key: ValueKey(item.entry.id),
+                      key: _keyOf(item.entry.id),
                       item: item,
-                      onOpen: () => _openMedication(item),
+                      onOpen: () => _openMedication(item.entry),
                       onTaken: () => recordDoses(context, recorder, [
                         item.next!.doses.first,
                       ], DoseMark.taken),
                     );
                   },
                 ),
+                if (_repeated.isNotEmpty && noteLast)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: AppSpace.s6),
+                      child: repeatedNote,
+                    ),
+                  ),
                 if (_later.isNotEmpty)
                   const SliverToBoxAdapter(
                     child: Padding(
@@ -160,16 +244,49 @@ class _ScheduleScreenState extends State<ScheduleScreen>
                 separatorBuilder: (context, _) =>
                     Divider(height: 1, color: context.colors.divider),
                 itemBuilder: (context, index) => _LaterRow(
-                  key: ValueKey(_later[index].entry.id),
+                  key: _keyOf(_later[index].entry.id),
                   item: _later[index],
-                  onOpen: () => _openMedication(_later[index]),
+                  onOpen: () => _openMedication(_later[index].entry),
                 ),
               ),
+              if (_due.isNotEmpty || _later.isNotEmpty)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: AppSpace.s6),
+                    child: GroupedSection(children: [RemindersRow()]),
+                  ),
+                ),
+              if (_stopped.isNotEmpty) ...[
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      top: _due.isEmpty && _later.isEmpty
+                          ? 0
+                          : AppSpace.section,
+                    ),
+                    child: const SectionHeading(title: 'Inactive medications'),
+                  ),
+                ),
+                SliverList.separated(
+                  itemCount: _stopped.length,
+                  separatorBuilder: (context, _) =>
+                      Divider(height: 1, color: context.colors.divider),
+                  itemBuilder: (context, index) => _StoppedRow(
+                    key: ValueKey(_stopped[index].id),
+                    entry: _stopped[index],
+                    onOpen: () => _openMedication(_stopped[index]),
+                    onRestart: () => _restart(_stopped[index]),
+                  ),
+                ),
+              ],
               if (_hasRecords)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.only(top: AppSpace.s6),
-                    child: _HistoryButton(onPressed: _openHistory),
+                    child: CanvasRow(
+                      title: 'Dose history',
+                      onTap: _openHistory,
+                    ),
                   ),
                 ),
             ],
@@ -180,14 +297,40 @@ class _ScheduleScreenState extends State<ScheduleScreen>
   }
 }
 
-class _HistoryButton extends StatelessWidget {
-  final VoidCallback onPressed;
+/// A medication that is not in use. It opens like the others, and one button
+/// brings it back.
+class _StoppedRow extends StatelessWidget {
+  final MedicationEntry entry;
+  final VoidCallback onOpen;
+  final VoidCallback onRestart;
 
-  const _HistoryButton({required this.onPressed});
+  const _StoppedRow({
+    super.key,
+    required this.entry,
+    required this.onOpen,
+    required this.onRestart,
+  });
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: TextActionButton(text: 'View dose history', onPressed: onPressed),
+  Widget build(BuildContext context) => AdaptiveRow(
+    stackedGap: 0,
+    trailing: Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
+      child: OutlinedButton(
+        onPressed: onRestart,
+        child: Text(
+          'Resume tracking',
+          semanticsLabel: 'Resume tracking ${entry.name}',
+          textScaler: buttonTextScaler(context),
+        ),
+      ),
+    ),
+    child: CanvasRow(
+      title: entry.name,
+      subtitle: stoppedLabel(entry.endsAt!, DateTime.now()),
+      chevron: false,
+      onTap: onOpen,
+    ),
   );
 }
 
@@ -197,21 +340,37 @@ class _Medication {
   final MedicationDay today;
   final DoseMoment? next;
 
-  _Medication(this.entry, this.today, DateTime now)
-    : next = today.nextMoment(now);
+  /// The first dose after today.
+  final LaterDose? later;
 
-  /// Whether today is complete and its last dose was taken.
+  /// Only for a medication that is taken as needed.
+  final DateTime? lastTaken;
+
+  _Medication(
+    this.entry,
+    this.today,
+    DateTime now, {
+    required this.later,
+    required this.lastTaken,
+  }) : next = doseMomentOf(today.doses, now);
+
+  /// Whether every dose of today has a record and the last one was taken.
   bool get endedTaken =>
-      next == null && today.isComplete && today.doses.last.isTaken;
+      next == null && today.isRecorded && today.doses.last.isTaken;
 
-  bool get isDue => next != null && next!.phase != DosePhase.later;
+  bool get isDue => next?.isWaiting ?? false;
 
-  String describeSchedule(BuildContext context) => describeDaysAndTimes(
-    context,
-    weekdays: entry.weekdays,
-    times: entry.times,
-    daysText: entry.daysText,
-  );
+  /// "Today's 8:00 PM dose skipped". The other doses of the day can have been
+  /// taken, so the words name this one.
+  static String _skipped(BuildContext context, PlannedDose dose, DateTime now) {
+    final slot = dose.slot;
+    return [
+      // The late doses of the evening before are listed shortly after midnight.
+      DateUtils.isSameDay(dose.day, now) ? "Today's" : "Yesterday's",
+      if (slot != null) clockTime(context, slot),
+      'dose skipped',
+    ].join(' ');
+  }
 
   /// The dose to act on, or what happened last and what follows.
   List<String> describeNext(BuildContext context) {
@@ -221,14 +380,26 @@ class _Medication {
       final slot = moment.slot;
       return switch (moment.phase) {
         DosePhase.later => ['Next dose today at ${clockTime(context, slot!)}'],
-        DosePhase.due => [scheduledLabel(context, slot, now)],
-        _ => [scheduledLabel(context, slot, now), 'Not recorded'],
+        DosePhase.due => [doseTiming(context, slot, now)],
+        _ => [doseTiming(context, slot, now), 'Not recorded yet'],
       };
     }
-    final following = NextDose.after([entry], now)?.describe(context);
+    if (entry.isAsNeeded) {
+      final last = lastTaken;
+      return [
+        if (last != null)
+          'Last taken ${relativeDay(last, now)} at ${clockTime(context, last)}',
+      ];
+    }
+    final following = later;
     return [
-      if (today.isComplete) doseStatus(context, today.doses.last, now),
-      following ?? 'No upcoming doses',
+      if (today.isRecorded)
+        today.doses.last.isSkipped
+            ? _skipped(context, today.doses.last, now)
+            : doseStatus(context, today.doses.last, now),
+      following == null
+          ? 'No upcoming doses'
+          : laterDoseLabel(context, following, now),
     ];
   }
 }
@@ -251,53 +422,66 @@ class _DueCard extends StatelessWidget {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
 
-    return GlassSurface(
-      onTap: onOpen,
-      padding: const EdgeInsets.all(AppSpace.card),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(item.entry.name, style: textTheme.titleLarge),
-              ),
-              const RowChevron(),
-            ],
-          ),
-          const SizedBox(height: AppSpace.s1),
-          MetadataLine(item.describeNext(context)),
-          const SizedBox(height: AppSpace.s4),
-          // The check takes the place of the button, so no other button moves
-          // under the finger.
-          Stack(
-            alignment: Alignment.center,
-            children: [
-              Visibility(
-                visible: item.isDue,
-                maintainSize: true,
-                maintainAnimation: true,
-                maintainState: true,
-                child: SizedBox(
-                  width: double.infinity,
-                  child: ModernButton(
-                    text: 'Mark as taken',
-                    // The dock holds the one filled button of this page.
-                    isOutlined: true,
-                    onPressed: onTaken,
+    return Semantics(
+      container: true,
+      button: true,
+      child: SurfaceCard(
+        onTap: onOpen,
+        padding: const EdgeInsets.all(AppSpace.card),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: MedicationName(
+                    item.entry.name,
+                    style: textTheme.titleLarge,
                   ),
                 ),
-              ),
-              if (!item.isDue)
-                DrawnCheck(
-                  size: 44,
-                  fill: colors.medication,
-                  mark: colors.textOnPrimary,
-                  animate: true,
+                const RowChevron(),
+              ],
+            ),
+            const SizedBox(height: AppSpace.s1),
+            FactsLine.lines(item.describeNext(context)),
+            const SizedBox(height: AppSpace.s4),
+            // The check takes the place of the button, so no other button moves
+            // under the finger.
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                Visibility(
+                  visible: item.isDue,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ModernButton(
+                      text: 'Mark as taken',
+                      semanticLabel: markAsTakenFor(
+                        context,
+                        item.entry.name,
+                        item.next?.slot,
+                      ),
+                      prefersOneLine: true,
+                      // The dock holds the one filled button of this page.
+                      isOutlined: true,
+                      onPressed: onTaken,
+                    ),
+                  ),
                 ),
-            ],
-          ),
-        ],
+                if (!item.isDue)
+                  DrawnCheck(
+                    size: 44,
+                    fill: colors.medication,
+                    mark: colors.textOnPrimary,
+                    animate: true,
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -327,10 +511,13 @@ class _LaterRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(item.entry.name, style: textTheme.titleMedium),
+                    MedicationName(
+                      item.entry.name,
+                      style: textTheme.titleMedium,
+                    ),
                     const SizedBox(height: AppSpace.s1),
                     Text(
-                      item.describeSchedule(context),
+                      describeSchedule(context, item.entry),
                       style: textTheme.bodyMedium,
                     ),
                     for (final (index, line)

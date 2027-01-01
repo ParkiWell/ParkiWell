@@ -2,18 +2,19 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../Manage/saved_symptom.dart' show Severity, splitSymptom;
-import '../motion_coach/motion_exercise_catalog.dart'
-    show motionSessionTitle, motionTitlePrefix;
+import '../Recovery/recovery_data.dart' show HistoryEntry, historyTime;
+import '../services/saved_symptom.dart';
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/date_words.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/modern_button.dart' show TextActionButton, buttonTextScaler;
 import 'dose_words.dart';
 import 'drawn_check.dart';
-import 'home_clock.dart';
+import 'keeps_height.dart';
 
 /// The day as one line from top to bottom: doses, logged symptoms, and
 /// practice in time order, with a mark where the day is now.
@@ -24,12 +25,17 @@ class TodayTimeline extends StatefulWidget {
   final TodayPlan plan;
   final DateTime now;
 
-  /// Doses that the card above already shows, by [PlannedDose.key].
-  final Set<String> leading;
+  /// Doses that the card above asks about, by [PlannedDose.key]. They are in the
+  /// list without a button of their own.
+  final Set<String> onCard;
+
+  /// True after an answer, until the person leaves the page. Each line then
+  /// keeps its place, and one that loses its button keeps its height.
+  final bool keepsHeight;
   final ValueChanged<PlannedDose> onTake;
   final ValueChanged<PlannedDose> onOpenDose;
-  final VoidCallback onOpenSymptoms;
-  final VoidCallback onOpenPractice;
+  final ValueChanged<SymptomMoment> onOpenSymptoms;
+  final ValueChanged<PracticeMoment> onOpenSession;
 
   const TodayTimeline({
     super.key,
@@ -38,8 +44,9 @@ class TodayTimeline extends StatefulWidget {
     required this.onTake,
     required this.onOpenDose,
     required this.onOpenSymptoms,
-    required this.onOpenPractice,
-    this.leading = const {},
+    required this.onOpenSession,
+    this.onCard = const {},
+    this.keepsHeight = false,
   });
 
   @override
@@ -60,10 +67,18 @@ class _TodayTimelineState extends State<TodayTimeline> {
     return firstOpen < 0 ? items.length : firstOpen;
   }
 
-  List<TimelineItem> _items() => [
-    for (final item in widget.plan.timelineAt(widget.now))
-      if (!widget.leading.contains(item.dose?.key)) item,
-  ];
+  /// The medications whose dose without a set time was open when the page last
+  /// had its usual layout. A record gives the dose a time, and its line would
+  /// jump there under the finger that has just answered.
+  final Set<String> _untimed = {};
+
+  List<TimelineItem> _items() {
+    if (!widget.keepsHeight) _untimed.clear();
+    for (final dose in widget.plan.doses) {
+      if (dose.isOpen && dose.slot == null) _untimed.add(dose.scheduleId);
+    }
+    return widget.plan.timelineAt(widget.now, stayLast: _untimed);
+  }
 
   int _initialFold() {
     final finished = _finishedCount(_items());
@@ -81,6 +96,17 @@ class _TodayTimelineState extends State<TodayTimeline> {
   Widget build(BuildContext context) {
     final items = _items();
     if (items.isEmpty) return const _EmptyDay();
+
+    // A dose without a set time has no key that a record leaves alone. Its
+    // number among such doses serves, because the lines keep their order.
+    var untimed = 0;
+    final keys = [
+      for (final (index, item) in items.indexed)
+        if (item.dose case final dose?)
+          '${dose.scheduleId} ${dose.slot ?? untimed++}'
+        else
+          index,
+    ];
 
     // An undone dose must not disappear into the fold.
     final folded = math.min(_folded, _finishedCount(items));
@@ -107,6 +133,7 @@ class _TodayTimelineState extends State<TodayTimeline> {
           if (i == nowIndex) const _NowMark(),
           _row(
             visible[i],
+            key: ValueKey(keys[folded + i]),
             isFirst: i == 0 && folded == 0,
             isLast: i == visible.length - 1,
           ),
@@ -117,57 +144,60 @@ class _TodayTimelineState extends State<TodayTimeline> {
 
   Widget _row(
     TimelineItem item, {
+    required Key key,
     required bool isFirst,
     required bool isLast,
   }) {
     final at = item.at;
     final time = at == null ? null : clockTime(context, at);
     if (item.dose case final dose?) {
-      return _DoseRow(
-        key: ValueKey('dose ${dose.scheduleId} ${dose.slot ?? dose.key}'),
-        dose: dose,
-        now: widget.now,
-        time: time,
-        isFirst: isFirst,
-        isLast: isLast,
-        onTake: () => widget.onTake(dose),
-        onOpen: () => widget.onOpenDose(dose),
+      return KeepsHeight(
+        key: key,
+        isOn: widget.keepsHeight,
+        child: _DoseRow(
+          dose: dose,
+          now: widget.now,
+          time: time,
+          isFirst: isFirst,
+          isLast: isLast,
+          onTake: widget.onCard.contains(dose.key)
+              ? null
+              : () => widget.onTake(dose),
+          onOpen: () => widget.onOpenDose(dose),
+        ),
       );
     }
     final colors = context.colors;
-    if (item.symptom case final symptom?) {
+    if (item.symptoms case final moment?) {
+      final entries = moment.entries;
       return _Line(
         time: time,
         isFirst: isFirst,
         isLast: isLast,
         node: _GlyphNode(icon: AppIcons.symptom, color: colors.symptom),
         // The note stays in the symptom history.
-        title: splitSymptom(symptom.symptom).symptom ?? symptom.symptom,
+        title: joinWords([for (final entry in entries) entry.title]),
         facts: [
-          'Symptom',
-          if (symptom.severity.isNotEmpty)
-            Severity.parse(symptom.severity)?.label ?? symptom.severity,
+          entries.length == 1
+              ? entries.single.severity.label
+              : '${entries.length} symptoms',
         ],
-        onTap: widget.onOpenSymptoms,
+        onTap: () => widget.onOpenSymptoms(moment),
       );
     }
     final session = item.practice!;
-    final withCoach = session.title.startsWith(motionTitlePrefix);
-    final title = motionSessionTitle(session.title);
-    final kind = session.isSpeech ? 'Speech session' : 'Movement session';
+    final HistoryEntry(:kind, :title) = HistoryEntry.of(session.record);
     return _Line(
-      time: time,
+      time: historyTime(
+        at,
+        is24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
+      ),
       isFirst: isFirst,
       isLast: isLast,
-      node: _GlyphNode(
-        icon: session.isSpeech ? AppIcons.speech : AppIcons.movement,
-        color: session.isSpeech ? colors.speech : colors.movement,
-      ),
-      title: title.isEmpty ? kind : title,
-      facts: [
-        if (withCoach) 'Motion Coach session' else if (title.isNotEmpty) kind,
-      ],
-      onTap: widget.onOpenPractice,
+      node: _GlyphNode(icon: kind.icon, color: kind.colorOf(colors)),
+      title: title,
+      facts: [if (title != kind.label) kind.label],
+      onTap: () => widget.onOpenSession(session),
     );
   }
 }
@@ -178,11 +208,12 @@ class _DoseRow extends StatelessWidget {
   final String? time;
   final bool isFirst;
   final bool isLast;
-  final VoidCallback onTake;
+
+  /// Null while the card above has the button for this dose.
+  final VoidCallback? onTake;
   final VoidCallback onOpen;
 
   const _DoseRow({
-    super.key,
     required this.dose,
     required this.now,
     required this.time,
@@ -194,13 +225,13 @@ class _DoseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final phase = dose.phaseAt(now);
     final slot = dose.slot;
     final canTake =
-        phase == DosePhase.due ||
-        phase == DosePhase.overdue ||
-        phase == DosePhase.anytime;
+        onTake != null &&
+        (phase == DosePhase.due ||
+            phase == DosePhase.overdue ||
+            phase == DosePhase.anytime);
     return _Line(
       time: time,
       isFirst: isFirst,
@@ -214,6 +245,7 @@ class _DoseRow extends StatelessWidget {
         if (dose.isOpen && dose.details.isNotEmpty) dose.details,
       ],
       quiet: phase == DosePhase.later || phase == DosePhase.skipped,
+      hint: 'Opens the options for this dose',
       onTap: onOpen,
       action: !canTake
           ? null
@@ -222,14 +254,8 @@ class _DoseRow extends StatelessWidget {
               button: true,
               onTap: onTake,
               child: ExcludeSemantics(
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colors.primary.withValues(
-                      alpha: context.isDarkMode ? 0.24 : 0.12,
-                    ),
-                    foregroundColor: context.isDarkMode
-                        ? colors.primaryLight
-                        : colors.primaryDark,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
                     minimumSize: const Size(64, 48),
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpace.card,
@@ -268,7 +294,10 @@ class _Line extends StatelessWidget {
   final String title;
   final List<String> facts;
   final Widget? action;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
+
+  /// Says to a screen reader what a tap does.
+  final String? hint;
   final bool isFirst;
   final bool isLast;
   final bool quiet;
@@ -280,8 +309,9 @@ class _Line extends StatelessWidget {
     required this.facts,
     required this.isFirst,
     required this.isLast,
+    required this.onTap,
     this.action,
-    this.onTap,
+    this.hint,
     this.quiet = false,
   });
 
@@ -301,13 +331,13 @@ class _Line extends StatelessWidget {
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        WholeWordText(
           title,
           style: textTheme.titleSmall?.copyWith(
             color: quiet ? colors.textSecondary : null,
           ),
         ),
-        if (facts.isNotEmpty) MetadataLine(facts),
+        if (facts.isNotEmpty) FactsLine.lines(facts),
         // The button stands below the words, so a long medication name keeps
         // the width of the line.
         if (action != null) ...[const SizedBox(height: AppSpace.s2), action!],
@@ -315,10 +345,8 @@ class _Line extends StatelessWidget {
     );
 
     if (usesLargeText(context)) {
-      return InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.chip),
-        child: Padding(
+      return _button(
+        Padding(
           padding: const EdgeInsets.symmetric(vertical: AppSpace.s3),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -339,11 +367,9 @@ class _Line extends StatelessWidget {
     }
 
     final timeWidth = _timeWidth(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.chip),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 64),
+    return _button(
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AppSpace.row),
         child: Stack(
           children: [
             Positioned(
@@ -388,6 +414,17 @@ class _Line extends StatelessWidget {
       ),
     );
   }
+
+  Widget _button(Widget child) => Semantics(
+    container: true,
+    button: true,
+    hint: hint,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.chip),
+      child: child,
+    ),
+  );
 }
 
 /// The mark of a dose. Each phase has its own shape, so the state reads
@@ -548,7 +585,7 @@ class _EmptyDay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-    'Recorded doses, symptoms, and practice sessions will appear here.',
+    'Nothing recorded yet today.',
     style: Theme.of(context).textTheme.bodyMedium,
   );
 }

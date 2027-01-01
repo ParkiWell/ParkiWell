@@ -4,9 +4,16 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:parkiwell/config/backend_config.dart';
-// ignore: depend_on_referenced_packages
-import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'stores.dart';
+
+/// The way Postgres reads a time in a session that uses UTC. A time without a
+/// zone becomes another moment there, unless this device is in UTC too.
+Object? _asTimestamp(Object? value) =>
+    value is String && !RegExp(r'(Z|[+-]\d\d(:?\d\d)?)$').hasMatch(value)
+    ? '$value+00:00'
+    : value;
 
 /// An account server that keeps rows, pages them by id, and can fail.
 class AccountServer {
@@ -39,6 +46,9 @@ class AccountServer {
 
   /// False once the account has no profile row.
   bool hasProfile = true;
+
+  /// What the app wrote to the profile row. The name is always the same.
+  final Map<String, Object?> profile = {};
 
   /// Deletes the account and then breaks the connection.
   bool losesDeletionAnswer = false;
@@ -86,6 +96,7 @@ class AccountServer {
     resultsDeletedThrough = null;
     onRequest = null;
     hasProfile = true;
+    profile.clear();
     losesDeletionAnswer = false;
     hasDeletionFunction = true;
     failingAfterDeletion.clear();
@@ -166,8 +177,12 @@ class AccountServer {
         'severity': payload['severity'],
         'details': payload['details'],
         'days': payload['days'],
-      } else
+      } else ...{
         ...payload,
+        for (final column in const ['completed_at', 'scheduled_at', 'taken_at'])
+          if (payload.containsKey(column))
+            column: _asTimestamp(payload[column]),
+      },
       'client_updated_at': at,
     });
     return true;
@@ -193,15 +208,20 @@ class AccountServer {
         return '{"ok":true}';
       case '/rest/v1/users' when request.method == 'POST':
         hasProfile = true;
+        final sent = jsonDecode(request.body);
+        profile.addAll(
+          (sent is List ? sent.single : sent) as Map<String, Object?>,
+        );
         return '';
       case '/rest/v1/users' when request.method == 'PATCH':
+        profile.addAll(jsonDecode(request.body) as Map<String, Object?>);
         return jsonEncode([
           if (hasProfile) {'id': user},
         ]);
       case '/rest/v1/users' when request.method == 'GET':
         return jsonEncode([
           if (hasProfile)
-            {'id': user, 'name': 'Ada', 'email': 'ada@example.com'},
+            {'email': 'ada@example.com', ...profile, 'name': 'Ada', 'id': user},
         ]);
       case '/rest/v1/users' when request.method == 'DELETE':
         // Every other table refers to this one with "on delete cascade".
@@ -249,22 +269,6 @@ class AccountServer {
           .toList(growable: false),
     );
   }
-}
-
-/// A device that has no room left.
-class FullStore extends SharedPreferencesStorePlatform {
-  FullStore(this.inner);
-
-  final SharedPreferencesStorePlatform inner;
-
-  @override
-  Future<bool> setValue(String type, String key, Object value) async => false;
-  @override
-  Future<bool> clear() => inner.clear();
-  @override
-  Future<Map<String, Object>> getAll() => inner.getAll();
-  @override
-  Future<bool> remove(String key) => inner.remove(key);
 }
 
 const adaId = '00000000-0000-0000-0000-000000000001';

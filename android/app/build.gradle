@@ -75,6 +75,10 @@ android {
             applicationIdSuffix ".debug"
             debuggable true
         }
+        // The test builds of CI. They can be installed beside the store version.
+        profile {
+            applicationIdSuffix ".test"
+        }
         release {
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release

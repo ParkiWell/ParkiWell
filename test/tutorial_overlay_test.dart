@@ -4,7 +4,6 @@ import 'package:parkiwell/services/tutorial_service.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:parkiwell/widgets/tutorial_overlay.dart';
 import 'package:parkiwell/widgets/tutorial_tooltip.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -14,11 +13,7 @@ void main() {
   final secondTarget = GlobalKey();
   final missingTarget = GlobalKey();
 
-  setUp(() {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    service.dismiss();
-    service.consumeRestartRequest();
-  });
+  setUp(service.dismiss);
 
   /// Lets the target lookup, its retries, and the advance guard finish.
   Future<void> settle(WidgetTester tester) async {
@@ -32,6 +27,7 @@ void main() {
     List<TutorialStep> steps, {
     Size size = const Size(390, 844),
     double textScale = 1,
+    bool isRequested = true,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -70,6 +66,7 @@ void main() {
         ),
       ),
     );
+    if (isRequested) service.request();
     await settle(tester);
   }
 
@@ -83,7 +80,7 @@ void main() {
     TutorialStep(targetKey: secondTarget, title: 'Second', description: 'Two'),
   ];
 
-  testWidgets('the tour starts, advances, and records completion', (
+  testWidgets('the tour starts when asked for, advances, and ends', (
     tester,
   ) async {
     await pumpTour(tester, threeSteps());
@@ -106,7 +103,6 @@ void main() {
     await settle(tester);
     expect(service.isActive, isFalse);
     expect(find.text('Second'), findsNothing);
-    expect(await service.shouldShowTutorial(), isFalse);
     expect(tester.takeException(), isNull);
   });
 
@@ -155,13 +151,12 @@ void main() {
     expect(service.currentStepIndex, 2);
   });
 
-  testWidgets('Skip tour ends the tour and records completion', (tester) async {
+  testWidgets('Skip tour ends the tour', (tester) async {
     await pumpTour(tester, threeSteps());
     await tester.tap(find.text('Skip tour'));
     await settle(tester);
 
     expect(service.isActive, isFalse);
-    expect(await service.shouldShowTutorial(), isFalse);
   });
 
   testWidgets('an optional step with no target is skipped', (tester) async {
@@ -228,6 +223,7 @@ void main() {
         ),
       ),
     );
+    service.request();
     await settle(tester);
     await tester.tap(find.text('Start tour'));
     await settle(tester);
@@ -266,6 +262,7 @@ void main() {
         ),
       ),
     );
+    service.request();
     await settle(tester);
 
     final target = tester.getRect(find.byKey(tallTarget));
@@ -311,6 +308,7 @@ void main() {
         ),
       ),
     );
+    service.request();
     await settle(tester);
 
     final targetRect = tester.getRect(find.byKey(target));
@@ -364,6 +362,7 @@ void main() {
         ),
       ),
     );
+    service.request();
     await settle(tester);
 
     final body = tester.getRect(
@@ -404,14 +403,21 @@ void main() {
     expect(find.text('Skip tour'), findsNothing);
   });
 
-  testWidgets('a completed tour does not start again', (tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'parkiwell_main_tutorial_completed_v1': true,
-    });
-    await pumpTour(tester, threeSteps());
-
+  testWidgets('the tour never starts by itself, and starts again on request', (
+    tester,
+  ) async {
+    await pumpTour(tester, threeSteps(), isRequested: false);
     expect(service.isActive, isFalse);
     expect(find.text('Welcome'), findsNothing);
+
+    for (var time = 0; time < 2; time++) {
+      service.request();
+      await settle(tester);
+      expect(find.text('Welcome'), findsOneWidget);
+      await tester.tap(find.text('Skip tour'));
+      await settle(tester);
+      expect(service.isActive, isFalse);
+    }
   });
 
   testWidgets('the card fits and stays usable with large text', (tester) async {

@@ -1,44 +1,59 @@
 # Branching and CI/CD
 
-ParkiWell uses long-lived environment branches plus short-lived feature branches.
+ParkiWell has two permanent branches, `main` and `develop`, and short-lived
+branches for each piece of work.
 
-## Branches
+| Branch | What it has | How it changes |
+|---|---|---|
+| `develop` | The work for the next release | Pull requests from `feat/...` and `fix/...` branches, and from Dependabot |
+| `main` | The released code | A pull request from `develop`, or an urgent fix |
 
-- `develop`: day-to-day integration branch for active work.
-- `testing`: QA branch for test builds and internal verification.
-- `staging`: release-candidate branch that should mirror the next production release.
-- `production`: production branch for deployable app releases.
-- `main`: repository default branch; keep protected and use it for stable project state if needed.
+## From an idea to a release
 
-Feature branches should branch from `develop` and merge back through pull requests.
+1. Create a branch from `develop`, such as `feat/symptom-charts`.
+2. Open a pull request into `develop` and merge it when the checks pass. Delete
+   the branch after the merge.
+3. Install the Android test build of `develop` and try the change on a phone.
+4. When `develop` is ready for release, raise `version` in `pubspec.yaml` and
+   open a pull request from `develop` into `main`. Use a merge commit, so that
+   both branches keep the same history.
+5. Tag the merge commit on `main` with the same version, such as `v1.2.0`. The
+   tag starts the production build and creates a draft release on GitHub.
+6. Bring `develop` up to date: `git push origin main:develop`.
 
-## Promotion Flow
+An urgent fix for a released version starts from `main` as `fix/...` and goes
+back into `main` with a pull request. Merge `main` into `develop` afterward.
 
-1. Merge feature work into `develop`.
-2. Promote `develop` into `testing` for QA builds.
-3. Promote tested changes into `staging` for release-candidate builds.
-4. Promote approved staging changes into `production`.
-5. Tag production releases with `vX.Y.Z` when creating a GitHub release.
+## Workflows
 
-## CI/CD Workflows
+| Workflow | When it runs | What it does |
+|---|---|---|
+| `pr-checks.yml` | Pull requests into `develop` and `main`, and every push to them | Public repository check, formatting, analysis, all tests, the database schema with its security tests, and builds for Android and iOS |
+| `pr-checks.yml`, job "Test Build for Android" | Every push to `develop` | An APK for current Android phones, kept for 14 days |
+| `build-production.yml` | A tag such as `v1.2.0`, or a manual start | Signed production builds, and a draft release for a tag |
 
-- Pull request checks run on `main`, `develop`, `testing`, `staging`, and `production`.
-- `testing` branch runs `Build Testing`, producing debug Android and iOS simulator artifacts.
-- `staging` branch runs `Build Staging`, producing release candidate artifacts.
-- `production` branch and `v*` tags run `Build Production`, producing production artifacts and draft releases for tags.
+The production workflow stops when the tag is not on `main` or differs from
+`version` in `pubspec.yaml`.
 
-## Cloud Backend Checks
+## Installing a test build
 
-PR, testing, staging, and production workflows validate:
+Open the latest run of "Pull Request Checks" for `develop` on GitHub and
+download `parkiwell-test-build-...` at the bottom of the page. Unpack it and open
+the APK on the phone. It is an app of its own beside the store version. Each run
+signs the APK with a new debug key, so delete the
+previous test build first. This also deletes its records.
 
-- Flutter formatting, analysis, and tests.
-- Supabase schema presence and required RLS policy snippets.
-- Cloud backend source analysis.
-- Supabase `--dart-define` configuration through `test/cloud_backend_config_test.dart`.
+Test builds work without accounts until the GitHub environment `testing` has the
+backend settings below.
 
-Configure GitHub environment variables/secrets per environment:
+## Settings in GitHub environments
 
-- Variable: `BACKEND_PROVIDER` set to `supabase` when cloud sync should be enabled.
-- Secret: `SUPABASE_URL`.
-- Secret: `SUPABASE_ANON_KEY`.
-- Variable: `SUPABASE_AUTH_REDIRECT_URL` if different from `com.parkiwell.app://login-callback/`.
+`testing` is for the test builds, and `production` is for releases.
+
+- Variable `BACKEND_PROVIDER`: `supabase` turns on accounts. Production builds
+  require it.
+- Secrets `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
+- Variable `SUPABASE_AUTH_REDIRECT_URL`, when it differs from
+  `com.parkiwell.app://login-callback/`.
+
+`production` also needs the signing secrets that are listed in `docs/SETUP.md`.

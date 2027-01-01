@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:motion_engine/motion_engine.dart' show reasonNoCompleteReps;
 
-import '../services/app_logger.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
-import '../widgets/app_page.dart' show scaledIconSize;
-import 'motion_coach_layout.dart';
+import '../widgets/figures.dart';
+import 'motion_disclosure.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_feedback_copy.dart';
-import 'motion_reference_library.dart';
+import 'motion_report_figures.dart';
+import 'motion_report_measures.dart';
+import 'motion_report_page.dart' show estimatedReference;
+import 'motion_score.dart';
 import 'motion_session_history.dart';
-import 'motion_session_stage.dart' show guideSource;
-import '../widgets/smooth_size.dart';
 
 /// How often Motion Coach gave each kind of guidance, most frequent first.
 /// Praise and the invitation to start are not guidance.
@@ -36,234 +37,189 @@ List<MapEntry<String, int>> guidanceCounts(Iterable<MotionSessionStep> steps) {
   return counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
 }
 
-/// One exercise of a routine: the count and score, and the measurements
-/// behind them after a tap.
-class MotionRoutineExerciseResult extends StatefulWidget {
+/// One planned exercise of a routine: how it ended and what was done, and the
+/// measurements behind it after a tap.
+class MotionRoutineExerciseResult extends StatelessWidget {
   const MotionRoutineExerciseResult({
     super.key,
     required this.step,
-    this.library,
-    this.startsOpen = false,
+    required this.status,
   });
 
   final MotionSessionStep step;
-  final MotionReferenceLibrary? library;
-  final bool startsOpen;
-
-  @override
-  State<MotionRoutineExerciseResult> createState() =>
-      _MotionRoutineExerciseResultState();
-}
-
-class _MotionRoutineExerciseResultState
-    extends State<MotionRoutineExerciseResult> {
-  late bool _open = widget.startsOpen && widget.step.assessed;
+  final MotionStepStatus? status;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    final MotionSessionStep step = widget.step;
-    final double? score = step.overallScore;
-    final bool still = MediaQuery.disableAnimationsOf(context);
-    final Widget measurements = _open
-        ? _Measurements(step: step, library: widget.library)
-        : const SizedBox.shrink();
-    // Large text leaves no room for the score beside the name.
-    final bool stacked = usesLargeText(context);
-    final Widget? number = score == null
-        ? null
-        : Semantics(
-            label: '${score.round()} out of 100',
-            excludeSemantics: true,
-            child: Text('${score.round()}/100', style: text.titleMedium),
+    final bool isDone = status == MotionStepStatus.completed;
+    final bool isUnmeasured = !step.assessed && step.completedRepetitions > 0;
+    final Widget header = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(exerciseName(step.exerciseId), style: text.titleMedium),
+        const SizedBox(height: 2),
+        FactsLine(<Fact>[
+          if (stepStatusLabel(status) case final String label)
+            (isDone ? AppIcons.checkCircle : AppIcons.circle, label),
+          if (step.completedRepetitions > 0 ||
+              status != MotionStepStatus.skipped &&
+                  status != MotionStepStatus.notStarted)
+            (AppIcons.repetitions, repetitionsDone(step, status)),
+          if (step.rangeInDegrees case (:final int you, demonstration: _))
+            (AppIcons.range, 'Range $you°'),
+          if (isUnmeasured) (AppIcons.info, 'Not measured'),
+        ], color: isDone ? context.colors.movement : null),
+        // The camera is not to blame for an exercise that nobody did.
+        if (!step.assessed &&
+            status != MotionStepStatus.skipped &&
+            status != MotionStepStatus.notStarted)
+          for (final String code in step.reasonCodes)
+            // The count above already says that there were none.
+            if (code != reasonNoCompleteReps)
+              if (reasonCodeLabel(code) case final String reason)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.s1),
+                  child: Text(reason, style: text.bodyMedium),
+                ),
+      ],
+    );
+    return step.assessed
+        ? MotionDisclosure(
+            header: header,
+            child: _Measurements(step: step),
+          )
+        : Padding(
+            padding: const EdgeInsets.all(AppSpace.card),
+            child: SizedBox(
+              width: double.infinity,
+              child: MergeSemantics(child: header),
+            ),
           );
+  }
+}
+
+/// What was measured in one exercise, each repetition, and the parts of the
+/// score.
+class _Measurements extends StatelessWidget {
+  const _Measurements({required this.step});
+
+  final MotionSessionStep step;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextTheme text = Theme.of(context).textTheme;
+    // The parts explain the score, so they need one.
+    final double? score = step.overallScore;
+    final ({int demonstration, int you})? range = step.rangeInDegrees;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Semantics(
-          button: step.assessed,
-          expanded: step.assessed ? _open : null,
-          child: InkWell(
-            onTap: step.assessed ? () => setState(() => _open = !_open) : null,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.card),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(_title(step.exerciseId), style: text.titleMedium),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${step.completedRepetitions} of '
-                          '${step.targetRepetitions} '
-                          '${step.targetRepetitions == 1 ? 'repetition' : 'repetitions'}',
-                          style: text.bodyMedium,
-                        ),
-                        if (number != null && stacked) number,
-                        if (!step.assessed) ..._reasons(context),
-                      ],
-                    ),
-                  ),
-                  if (number != null && !stacked) ...<Widget>[
-                    const SizedBox(width: 12),
-                    number,
-                  ],
-                  if (step.assessed) ...<Widget>[
-                    const SizedBox(width: 12),
-                    AnimatedRotation(
-                      turns: _open ? 0.5 : 0,
-                      duration: Duration(milliseconds: still ? 0 : 200),
-                      child: Icon(
-                        AppIcons.down,
-                        size: scaledIconSize(context, 20),
-                        color: context.colors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ],
+        if (range != null) ...<Widget>[
+          Text('Range of motion', style: text.titleSmall),
+          const SizedBox(height: AppSpace.s2),
+          MeasureBars(<MeasureBar>[
+            MeasureBar(
+              label: 'You',
+              value: range.you.toDouble(),
+              text: '${range.you}°',
+            ),
+            MeasureBar(
+              label: 'Demonstration',
+              value: range.demonstration.toDouble(),
+              text: '${range.demonstration}°',
+              isReference: true,
+            ),
+          ]),
+          if (!hasMeasuredReference(step.exerciseId)) ...<Widget>[
+            const SizedBox(height: AppSpace.s2),
+            Text(estimatedReference, style: text.bodyMedium),
+          ],
+          if (step.repetitions.length >= 3) ...<Widget>[
+            const SizedBox(height: AppSpace.s6),
+            Text('Each repetition', style: text.titleSmall),
+            const SizedBox(height: AppSpace.s2),
+            MeasureColumns(
+              reference: range.demonstration.toDouble(),
+              onSelect: null,
+              columns: <MeasureColumn>[
+                for (final MotionSessionRep rep in step.repetitions)
+                  _column(rep),
+              ],
+            ),
+            const SizedBox(height: AppSpace.s2),
+            DashedLineKey(degrees: range.demonstration),
+          ],
+          if (_others.isNotEmpty) ...<Widget>[
+            const SizedBox(height: AppSpace.s6),
+            LabeledValues(_others),
+          ],
+          if (step.completedRepetitions - step.repetitions.length
+              case final int hidden && > 0) ...<Widget>[
+            const SizedBox(height: AppSpace.s2),
+            Text(
+              uncomparedText(
+                hidden: hidden,
+                counted: step.completedRepetitions,
               ),
+              style: text.bodyMedium,
+            ),
+          ],
+        ],
+        if (score != null) ...<Widget>[
+          const SizedBox(height: AppSpace.s6),
+          MotionMeasureView(
+            MotionMeasure(
+              'Match score',
+              values: <MeasuredValue>[
+                (label: null, value: '${score.round()}/100'),
+              ],
+              text: 'It combines these parts, each scored out of 100.',
             ),
           ),
-        ),
-        SmoothSize(child: measurements),
-      ],
-    );
-  }
-
-  /// Why this exercise has no result, in fixed wording.
-  List<Widget> _reasons(BuildContext context) => <Widget>[
-    for (final String code in widget.step.reasonCodes)
-      if (reasonCodeLabel(code) case final String reason)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(reason, style: Theme.of(context).textTheme.bodyMedium),
-        ),
-  ];
-
-  static String _title(String exerciseId) {
-    try {
-      return motionExerciseById(exerciseId).shortTitle;
-    } on ArgumentError {
-      // A history entry written by a newer build may name an exercise this
-      // one does not ship; the id is still better than an empty row.
-      return exerciseId.replaceAll('_', ' ');
-    }
-  }
-}
-
-/// The measurements behind one score, and each repetition.
-class _Measurements extends StatelessWidget {
-  const _Measurements({required this.step, required this.library});
-
-  final MotionSessionStep step;
-  final MotionReferenceLibrary? library;
-
-  @override
-  Widget build(BuildContext context) {
-    final TextTheme text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.card,
-        0,
-        AppSpace.card,
-        AppSpace.card,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
+          const SizedBox(height: AppSpace.s3),
           _ComponentBar(label: 'Range of motion', value: step.rangeScore),
           _ComponentBar(label: 'Pace', value: step.tempoScore),
           _ComponentBar(label: 'Smoothness', value: step.smoothnessScore),
           _ComponentBar(
-            label: 'Left and right symmetry',
+            label: 'Left and right sides',
             value: step.symmetryScore,
           ),
-          if (step.repetitions.isNotEmpty) ...<Widget>[
-            const SizedBox(height: AppSpace.s2),
-            Text('Repetitions', style: text.titleSmall),
-            const SizedBox(height: AppSpace.s1),
-            Text(
-              'Range of motion as a percentage of the reference range.',
-              style: text.bodyMedium,
-            ),
-            const SizedBox(height: AppSpace.s2),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                for (final MotionSessionRep rep in step.repetitions)
-                  MotionEvidenceChip(label: _repetition(rep)),
-              ],
-            ),
-            for (final String statement in step.evidenceStatements)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(statement, style: text.bodyMedium),
-              ),
-          ],
-          _GuideSource(exerciseId: step.exerciseId, library: library),
         ],
-      ),
+      ],
     );
   }
 
-  static String _repetition(MotionSessionRep rep) {
-    final String side = switch (rep.side) {
-      'left' => ', left',
-      'right' => ', right',
-      _ => '',
+  List<(String, String)> get _others => <(String, String)>[
+    if (step.medianTempoSeconds case final double seconds)
+      (
+        step.repetitions.length == 1 ? 'Repetition' : 'Typical repetition',
+        '${seconds.toStringAsFixed(1)} seconds',
+      ),
+    if (step.coverage case final double share)
+      (
+        'In clear view',
+        share >= 0.98 ? 'Throughout' : '${(100 * share).round()}% of the time',
+      ),
+  ];
+
+  static MeasureColumn _column(MotionSessionRep rep) {
+    final String? side = switch (rep.side) {
+      'left' => 'Left',
+      'right' => 'Right',
+      _ => null,
     };
-    return 'Rep ${rep.index}$side: ${rep.romPctOfReference.round()}%';
+    return MeasureColumn(
+      name: '${rep.index}',
+      detail: side,
+      value: rep.romDeg,
+      spoken: <String>[
+        'Repetition ${rep.index}',
+        if (side != null) '$side side',
+        '${rep.romDeg.round()} degrees',
+      ].join(', '),
+    );
   }
-}
-
-/// Says whether the reference was measured from a person or modeled.
-class _GuideSource extends StatefulWidget {
-  const _GuideSource({required this.exerciseId, required this.library});
-
-  final String exerciseId;
-  final MotionReferenceLibrary? library;
-
-  @override
-  State<_GuideSource> createState() => _GuideSourceState();
-}
-
-class _GuideSourceState extends State<_GuideSource> {
-  late final Future<String?> _source = _read();
-
-  Future<String?> _read() async {
-    final MotionReferenceLibrary library =
-        widget.library ?? MotionReferenceLibrary.shared;
-    try {
-      final MotionExerciseDefinition exercise = motionExerciseById(
-        widget.exerciseId,
-      );
-      await library.templateFor(exercise.exerciseId);
-      return guideSource(library, exercise);
-    } on Object catch (error, stackTrace) {
-      AppLogger().warning(
-        'Guide source for ${widget.exerciseId} is unknown',
-        error,
-        stackTrace,
-      );
-      return null;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<String?>(
-    future: _source,
-    builder: (BuildContext context, AsyncSnapshot<String?> source) =>
-        switch (source.data) {
-          null => const SizedBox.shrink(),
-          final String text => Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Text(text, style: Theme.of(context).textTheme.bodySmall),
-          ),
-        },
-  );
 }
 
 class _ComponentBar extends StatelessWidget {
@@ -283,7 +239,7 @@ class _ComponentBar extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Semantics(
-        label: '$label, ${value.round()} out of 100',
+        label: spokenScores('$label, ${value.round()}/100'),
         excludeSemantics: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

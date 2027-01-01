@@ -4,15 +4,19 @@ import 'package:motion_engine/motion_engine.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
+import '../widgets/sheet_frame.dart';
+import '../widgets/step_list.dart';
+import 'figure/motion_figure.dart';
+import 'figure/motion_figure_player.dart';
 import 'motion_coach_layout.dart';
 import 'motion_exercise_catalog.dart';
-import 'motion_reference_library.dart';
-import 'motion_reference_view.dart';
+import 'motion_exercise_instructions.dart';
+import 'motion_feedback_copy.dart';
 import 'motion_routine_catalog.dart';
-import 'motion_session_stage.dart' show guideSource;
 import '../widgets/smooth_size.dart';
 
 /// Shows what a routine holds and what it needs before the camera opens.
@@ -20,32 +24,20 @@ Future<bool> showMotionSessionIntro(
   BuildContext context, {
   required MotionRoutineDescription description,
   required RoutineDefinition routine,
-  required MotionReferenceLibrary library,
 }) async {
-  final bool? start = await showModalBottomSheet<bool>(
+  final bool? start = await showAppSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    constraints: const BoxConstraints(maxWidth: 720),
-    builder: (_) => _RoutineIntroSheet(
-      description: description,
-      routine: routine,
-      library: library,
-    ),
+    builder: (_) =>
+        _RoutineIntroSheet(description: description, routine: routine),
   );
   return start ?? false;
 }
 
 class _RoutineIntroSheet extends StatefulWidget {
-  const _RoutineIntroSheet({
-    required this.description,
-    required this.routine,
-    required this.library,
-  });
+  const _RoutineIntroSheet({required this.description, required this.routine});
 
   final MotionRoutineDescription description;
   final RoutineDefinition routine;
-  final MotionReferenceLibrary library;
 
   @override
   State<_RoutineIntroSheet> createState() => _RoutineIntroSheetState();
@@ -63,97 +55,52 @@ class _RoutineIntroSheetState extends State<_RoutineIntroSheet> {
       0,
       (int total, RoutineStepDefinition step) => total + step.targetRepetitions,
     );
-    return SafeArea(
-      minimum: const EdgeInsets.only(bottom: 16),
-      child: SizedBox(
-        height: double.infinity,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpace.gutter,
-                  16,
-                  AppSpace.gutter,
-                  24,
-                ),
-                children: <Widget>[
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: GlassIconButton(
-                      icon: AppIcons.close,
-                      tooltip: 'Not now',
-                      onPressed: () => Navigator.of(context).pop(false),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.s4),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      widget.description.title,
-                      style: text.headlineLarge,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.s2),
-                  MetadataLine(<String>[
-                    widget.description.durationLabel,
-                    '${steps.length} exercises',
-                    '$repetitions repetitions',
-                  ]),
-                  const SizedBox(height: AppSpace.section),
-                  const SectionHeading(title: 'Before you start'),
-                  const SizedBox(height: AppSpace.heading),
-                  Text(
-                    widget.description.requiresStanding
-                        ? 'This routine includes standing. Use a stable chair '
-                              'with space around it, and keep a hand near it '
-                              'when you stand. Place your phone far enough '
-                              'away that your head and feet are visible in '
-                              'the camera.'
-                        : 'This routine is performed while seated. Use a '
-                              'stable chair with room for your arms, and '
-                              'position your phone so your body is visible in '
-                              'the camera.',
-                    style: text.bodyLarge,
-                  ),
-                  const SizedBox(height: AppSpace.section),
-                  const SectionHeading(title: 'Exercises in this routine'),
-                  const SizedBox(height: AppSpace.s1),
-                  for (final (int index, RoutineStepDefinition step)
-                      in steps.indexed)
-                    _ExerciseRow(
-                      exercise: motionExerciseById(step.exerciseId),
-                      repetitions: step.targetRepetitions,
-                      library: widget.library,
-                      isOpen: _open == index,
-                      onTap: () =>
-                          setState(() => _open = _open == index ? null : index),
-                    ),
-                  const SizedBox(height: AppSpace.s6),
-                  Text(
-                    'Move within a comfortable range, and stop if you feel '
-                    'unwell. Camera frames are processed on your device and '
-                    'discarded. Routines are not recorded.',
-                    style: text.bodyMedium,
-                  ),
-                ],
-              ),
+    return SheetFrame.long(
+      title: widget.description.title,
+      action: ModernButton(
+        text: 'Start routine',
+        onPressed: () => Navigator.of(context).pop(true),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          FactsLine(<Fact>[
+            (AppIcons.clock, widget.description.durationLabel),
+            (AppIcons.routine, '${steps.length} exercises'),
+            (AppIcons.repetitions, '$repetitions repetitions'),
+          ]),
+          const SizedBox(height: AppSpace.s4),
+          IconLines(const <Fact>[
+            (AppIcons.warning, motionStopAdvice),
+          ], color: context.colors.warning),
+          const SizedBox(height: AppSpace.section),
+          const SectionHeading(title: 'Exercises in this routine'),
+          const SizedBox(height: AppSpace.s1),
+          for (final (int index, RoutineStepDefinition step) in steps.indexed)
+            _ExerciseRow(
+              exercise: motionExerciseById(step.exerciseId),
+              repetitions: step.targetRepetitions,
+              isOpen: _open == index,
+              onTap: () =>
+                  setState(() => _open = _open == index ? null : index),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpace.gutter,
-                8,
-                AppSpace.gutter,
-                0,
-              ),
-              child: ModernButton(
-                text: 'Start routine',
-                onPressed: () => Navigator.of(context).pop(true),
-              ),
-            ),
-          ],
-        ),
+          const SizedBox(height: AppSpace.section),
+          const SectionHeading(title: 'Before you start'),
+          const SizedBox(height: AppSpace.heading),
+          IconLines(<Fact>[
+            const (AppIcons.range, 'Move within a comfortable range.'),
+            ...routineSetup(<MotionExerciseDefinition>[
+              for (final RoutineStepDefinition step in steps)
+                motionExerciseById(step.exerciseId),
+            ]),
+          ]),
+          const SizedBox(height: AppSpace.s6),
+          Text(
+            'Motion Coach processes camera images on your device, then '
+            'discards them. No video is recorded during routines.',
+            style: text.bodyMedium,
+          ),
+        ],
       ),
     );
   }
@@ -164,14 +111,12 @@ class _ExerciseRow extends StatelessWidget {
   const _ExerciseRow({
     required this.exercise,
     required this.repetitions,
-    required this.library,
     required this.isOpen,
     required this.onTap,
   });
 
   final MotionExerciseDefinition exercise;
   final int repetitions;
-  final MotionReferenceLibrary library;
   final bool isOpen;
   final VoidCallback onTap;
 
@@ -211,12 +156,9 @@ class _ExerciseRow extends StatelessWidget {
                         width: 72,
                         height: 72,
                         child: ExcludeSemantics(
-                          child: MotionReferenceView(
+                          child: MotionFigure.still(
                             exercise: exercise,
-                            library: library,
-                            preferFigure: true,
-                            playing: false,
-                            onDark: false,
+                            onStage: false,
                           ),
                         ),
                       ),
@@ -255,39 +197,24 @@ class _ExerciseRow extends StatelessWidget {
   }
 
   Widget _demonstration(BuildContext context) {
-    final TextTheme text = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           ClipRRect(
             borderRadius: BorderRadius.circular(AppRadius.card),
             child: ColoredBox(
               color: motionStageBlue,
-              child: SizedBox(
-                height: 220,
-                width: double.infinity,
-                child: Semantics(
-                  container: true,
-                  image: true,
-                  label: 'Demonstration of ${exercise.shortTitle}',
-                  child: MotionReferenceView(
-                    exercise: exercise,
-                    library: library,
-                  ),
-                ),
-              ),
+              child: MotionFigurePlayer(exercise: exercise, maxHeight: 210),
             ),
           ),
-          if (exercise.demoVideoAsset != null) ...<Widget>[
-            const SizedBox(height: 6),
-            const SourceCredit(motionClipSource),
+          if (exercise.viewNote case final String note) ...<Widget>[
+            const SizedBox(height: AppSpace.s2),
+            Text(note, style: Theme.of(context).textTheme.bodyMedium),
           ],
-          const SizedBox(height: 12),
-          Text(exercise.instructions, style: text.bodyLarge),
-          const SizedBox(height: 6),
-          Text(guideSource(library, exercise), style: text.bodyMedium),
+          const SizedBox(height: AppSpace.s3),
+          MotionExerciseSteps(exercise: exercise),
         ],
       ),
     );

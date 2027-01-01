@@ -3,9 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
+import '../Manage/confirm_delete.dart';
 import '../services/app_logger.dart';
+import '../services/open_work.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/app_feedback.dart';
+import 'motion_coach_session.dart' show MotionBodyPart;
 import 'motion_exercise_catalog.dart';
 import 'motion_feedback_copy.dart';
 import 'motion_reference_library.dart';
@@ -51,7 +55,7 @@ class MotionReportScreen extends StatefulWidget {
 }
 
 class _MotionReportScreenState extends State<MotionReportScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, OpenWorkPage {
   /// How often the still picture moves on while the video is read. A seek
   /// decodes a frame, and the pose model needs the phone more.
   static const Duration _stillInterval = Duration(milliseconds: 1500);
@@ -137,7 +141,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
         state == _playbackFor ||
         player == null ||
         state.video == null ||
-        !state.report.hasMeasurements) {
+        state.report.repetitions.isEmpty) {
       return;
     }
     _playback?.dispose();
@@ -148,9 +152,12 @@ class _MotionReportScreenState extends State<MotionReportScreen>
       player: player,
       track: MotionReportTrack(state.video!.samples),
       repetitions: state.report.repetitions,
+      guideRepetition: Duration(
+        milliseconds: (1000 * state.result.comparison.reference.tempoS).round(),
+      ),
     );
     unawaited(playback.prepare());
-    unawaited(playback.loadGuide(_controller.library, _tools.openPlayer));
+    unawaited(playback.loadGuide(_tools.openPlayer));
   }
 
   Future<void> _moveStill() async {
@@ -164,9 +171,8 @@ class _MotionReportScreenState extends State<MotionReportScreen>
     _sinceStill
       ..reset()
       ..start();
-    final Duration read = player.duration < MotionVideoAnalyzer.maximumDuration
-        ? player.duration
-        : MotionVideoAnalyzer.maximumDuration;
+    final Duration longest = widget.request.source.longest;
+    final Duration read = player.duration < longest ? player.duration : longest;
     try {
       await player.seek(read * _controller.progress.value);
     } on Object {
@@ -194,21 +200,18 @@ class _MotionReportScreenState extends State<MotionReportScreen>
     if (_asking) return;
     if (_asksBeforeLeaving) {
       _asking = true;
-      final bool? leave = await showChoiceDialog<bool>(
+      final bool leave = await confirmDelete(
         context,
         title: 'Cancel movement analysis?',
-        message:
-            'Your recording will be deleted, and the report will not be '
-            'created.',
-        primary: const DialogChoice<bool>(
-          'Cancel and delete',
-          true,
-          isDestructive: true,
-        ),
-        cancelLabel: 'Continue analysis',
+        message: widget.request.countedRepetitions == 0
+            ? "Your recording will be deleted, and you won't get a report."
+            : "Your recording will be deleted, and you won't get a report. "
+                  'The session will stay in your practice history.',
+        keepLabel: 'Continue analysis',
+        deleteLabel: 'Cancel and delete',
       );
       _asking = false;
-      if (leave != true || !mounted) return;
+      if (!leave || !mounted) return;
     }
     Navigator.of(context).pop();
   }
@@ -285,6 +288,16 @@ class _MotionReportScreenState extends State<MotionReportScreen>
     );
   }
 
+  /// The same exercise with the figure and the voice, for someone whom the
+  /// camera could not count.
+  MotionReportAction? get _withoutCamera => widget.request.fromCoach
+      ? (
+          label: 'Practice without the camera',
+          onPressed: () =>
+              practiceWithoutCamera(context, widget.request.exercise),
+        )
+      : null;
+
   /// The way forward after a video that gave no feedback: another video for
   /// someone who chose one, and another try for someone who recorded.
   MotionReportAction get _another => widget.request.fromCoach
@@ -305,19 +318,22 @@ class _MotionReportScreenState extends State<MotionReportScreen>
             failure == MotionVideoFailure.cancelled);
     final (:String title, :String body) = videoFailureCopy(
       failure,
+      exercise: widget.request.exercise,
       recorded: widget.request.fromCoach,
       deletesVideo: _deletesRecording,
     );
     return MotionReportProblem(
       exercise: widget.request.exercise,
-      library: widget.library,
       title: title,
       explanation: body,
       showFraming: failure == MotionVideoFailure.noPersonFound,
       primary: canRetry
           ? (label: 'Try again', onPressed: _controller.start)
           : _another,
-      secondary: canRetry ? _another : null,
+      secondary: canRetry ? _another : _withoutCamera,
+      countedRepetitions: _controller.isSaved
+          ? widget.request.countedRepetitions
+          : 0,
       onShare: _onShare,
     );
   }
@@ -325,15 +341,27 @@ class _MotionReportScreenState extends State<MotionReportScreen>
   Widget _unmeasured(MotionReportReady state) {
     final SessionReport report = state.report;
     final bool different = report.match == ExerciseMatch.different;
-    final MotionExerciseDefinition? likely = _exercise(report.likelyExerciseId);
+    final MotionExerciseDefinition? likely = findMotionExercise(
+      report.likelyExerciseId,
+    );
+    final String? framing = different
+        ? null
+        : framingAdvice(state.framingProblem, state.exercise);
     return MotionReportProblem(
       exercise: state.exercise,
-      library: widget.library,
       title: report.headline,
-      explanation: report.overview.text,
+      explanation: switch (state.hiddenPart) {
+        final MotionBodyPart part
+            when report.confidence == ConfidenceLevel.insufficient =>
+          "The camera couldn't see ${missedPart(part)} well enough.",
+        _ => report.overview.text,
+      },
       advice: <String>[
-        if (!different) ?framingAdvice(state.framingProblem),
-        for (final ReportSection section in report.sections) section.text,
+        ?framing,
+        // The report's own advice about the camera is the general one.
+        if (framing == null ||
+            report.confidence != ConfidenceLevel.insufficient)
+          for (final ReportSection section in report.sections) section.text,
       ],
       notes: _notes(state, framing: false),
       showFraming: !different,
@@ -343,64 +371,71 @@ class _MotionReportScreenState extends State<MotionReportScreen>
               label: 'Compare with ${wordingFor(likely.exerciseId).plural}',
               onPressed: () => unawaited(_controller.compareWith(likely)),
             ),
-      secondary: likely == null ? null : _another,
+      secondary: likely == null ? _withoutCamera : _another,
+      countedRepetitions: _controller.isSaved
+          ? widget.request.countedRepetitions
+          : 0,
       onShare: _onShare,
     );
   }
 
-  static MotionExerciseDefinition? _exercise(String? id) {
-    for (final MotionExerciseDefinition exercise in motionExerciseCatalog) {
-      if (exercise.exerciseId == id) return exercise;
-    }
-    return null;
-  }
-
   Widget _report(MotionReportReady state) {
-    final MotionSessionRecord? record = _controller.record;
+    // A report with measurements always comes with its record.
+    final MotionSessionRecord record = _controller.record!;
     return MotionReportPage(
       title: state.exercise.shortTitle,
       report: state.report,
+      record: record,
+      history: _controller.history,
       comparison: state.result.comparison,
       playback: _playback,
       exercise: state.exercise,
-      guidePose: _controller.library.guidePoses?[state.exercise.exerciseId],
       poseAt: _controller.poseAt,
       notes: _notes(state, framing: true),
-      // A video from the library can show an earlier day.
-      date: widget.request.recordedNow ? record?.completedAt : null,
-      previous: record == null
-          ? null
-          : _controller.history.resultBefore(record),
+      onShare: _onShare,
       actions: MotionReportActions(
         onPractice: () => _practice(state.exercise),
-        onShare: _onShare,
-        onSave: record != null && !_controller.isSaved
-            ? () => unawaited(_saveAgain())
-            : null,
+        onSave: !_controller.isSaved ? () => unawaited(_saveAgain()) : null,
         onDelete: _controller.isSaved ? () => unawaited(_delete()) : null,
-        caption: <String>[
-          if (_onShare != null) motionVideoDeletion,
-          if (_controller.isSaved) 'Your report is saved in Movement progress.',
-        ].join(' '),
+        caption: _controller.isSaved
+            ? 'Your report is saved in Motion Coach results.'
+            : null,
       ),
     );
   }
 
   List<String> _notes(MotionReportReady state, {required bool framing}) =>
       <String>[
+        ?_foundLater(state),
         if (state.video == null)
-          'This session has no video. The report uses the measurements from '
-              'the live session.'
+          "There's no video for this session, so this report is based on "
+              'measurements from the live session.'
         else if (_playerFailed)
-          "This device can't play the video, so there is no video comparison.",
+          "This device can't play the video, so there's no side-by-side "
+              'comparison.',
         if (state.video?.otherPeopleVisible ?? false)
-          'Another person appeared in the video. Motion Coach analyzed the '
-              'person who was most prominent and in view the longest.',
+          'Someone else appeared in the video. Motion Coach followed the '
+              'person who was most visible for the longest time.',
         if (state.video?.trimmed ?? false)
-          'Only the first ${MotionVideoAnalyzer.maximumDuration.inMinutes} '
-              'minutes of the video were analyzed.',
-        if (framing) ?framingAdvice(state.framingProblem),
+          'Motion Coach analyzed only the first '
+              '${widget.request.source.longest.inMinutes} minutes of the '
+              'video.',
+        // Advice about the camera helps only when it saw too little.
+        if (framing &&
+            state.result.reasonCodes.contains(
+              ReasonCode.lowRequiredLandmarkCoverage.serialized,
+            ))
+          ?framingAdvice(state.framingProblem, state.exercise),
       ];
+
+  /// Why the report has more repetitions than the person saw on the screen.
+  String? _foundLater(MotionReportReady state) {
+    final int live = widget.request.countedRepetitions;
+    final int more = state.result.comparison.countedRepetitions - live;
+    if (state.video == null || live == 0 || more <= 0) return null;
+    return 'The video shows ${counted(more, 'repetition')} that '
+        "${more == 1 ? "wasn't" : "weren't"} counted during your session.";
+  }
 }
 
 /// An earlier report, opened from the history.
@@ -418,18 +453,19 @@ class StoredMotionReportScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final SessionReport report = record.report!;
-    final MotionExerciseDefinition? exercise =
-        _MotionReportScreenState._exercise(report.exerciseId);
+    final MotionExerciseDefinition? exercise = findMotionExercise(
+      report.exerciseId,
+    );
     return MotionReportPage(
       title: exercise?.shortTitle ?? record.routineName,
       report: report,
-      date: record.completedAt,
-      previous: history.resultBefore(record),
+      record: record,
+      history: history,
       actions: MotionReportActions(
         onPractice: exercise == null
             ? null
-            : () => practiceAgain(context, exercise, history: history),
-        caption: 'Videos are not kept, so this report has no video comparison.',
+            : () => openExercise(context, exercise, history: history),
+        caption: "Videos aren't saved, so this report doesn't include one.",
         onDelete: () async {
           final bool deleted = await confirmDeleteReport(
             context,

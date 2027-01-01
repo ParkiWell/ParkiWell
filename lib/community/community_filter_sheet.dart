@@ -1,27 +1,31 @@
 import 'package:flutter/material.dart';
 
+import '../settings/community_privacy_page.dart';
+import '../settings/settings_widgets.dart' show CanvasRow, openSettingsPage;
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
+import '../widgets/choice_row.dart';
 import '../widgets/labeled_field.dart';
+import '../widgets/liquid_glass.dart' show SectionHeading;
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 import 'community_feed_controller.dart';
 import 'community_models.dart';
 import 'community_widgets.dart';
 
-/// Opens search, topics, order, and blocked members. Each change applies to
-/// the feed at once.
+/// Opens search, topics, order, and the way to the blocked members. Each change
+/// applies to the feed at once.
 Future<void> showFeedFilterSheet(
   BuildContext context,
   CommunityFeedController feed,
 ) {
   HapticUtils.lightImpact();
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     builder: (_) => _FeedFilterSheet(feed: feed),
   );
 }
@@ -69,8 +73,7 @@ class _FeedFilterSheetState extends State<_FeedFilterSheet> {
                   liveRegion: true,
                   child: Text(
                     feed.searchedLoadedOnly
-                        ? "Couldn't search all posts. None of the loaded posts "
-                              'match.'
+                        ? "No matches so far. Some posts couldn't be searched."
                         : feed.hidesPosts
                         ? 'No posts match these filters.'
                         : 'There are no posts to filter yet.',
@@ -94,7 +97,7 @@ class _FeedFilterSheetState extends State<_FeedFilterSheet> {
           ),
           child: SingleChildScrollView(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LabeledField(
                   label: 'Search posts',
@@ -135,17 +138,20 @@ class _FeedFilterSheetState extends State<_FeedFilterSheet> {
                   },
                 ),
                 const SizedBox(height: AppSpace.s6),
-                ChoiceGroup<FeedSort>(
-                  title: 'Sort by',
-                  options: [
-                    for (final sort in FeedSort.values) (sort, sort.label),
-                  ],
-                  selected: feed.sort,
-                  onSelected: (sort) {
-                    HapticUtils.selectionClick();
-                    feed.sortBy(sort);
-                  },
-                ),
+                const SectionHeading(title: 'Sort by'),
+                const SizedBox(height: AppSpace.heading),
+                for (final sort in FeedSort.values)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpace.s2),
+                    child: ChoiceRow(
+                      label: sort.label,
+                      selected: feed.sort == sort,
+                      onTap: () {
+                        HapticUtils.selectionClick();
+                        feed.sortBy(sort);
+                      },
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
@@ -158,54 +164,20 @@ class _FeedFilterSheetState extends State<_FeedFilterSheet> {
                 ),
                 if (feed.hidesPosts)
                   TextActionButton(text: 'Clear filters', onPressed: _clear),
-                if (feed.blockedMembers.isNotEmpty) ...[
-                  const SizedBox(height: 20),
-                  _BlockedMembers(feed: feed),
-                ],
+                if (feed.blockedMembers.isNotEmpty)
+                  CanvasRow(
+                    title: 'Blocked members',
+                    subtitle: counted(feed.blockedMembers.length, 'member'),
+                    onTap: () => openSettingsPage<void>(
+                      context,
+                      CommunityPrivacyPage(singleton: feed.singleton),
+                    ),
+                  ),
               ],
             ),
           ),
         );
       },
-    );
-  }
-}
-
-class _BlockedMembers extends StatelessWidget {
-  final CommunityFeedController feed;
-
-  const _BlockedMembers({required this.feed});
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          header: true,
-          child: Text('Blocked members', style: textTheme.titleLarge),
-        ),
-        for (final MapEntry(key: id, value: name)
-            in feed.blockedMembers.entries)
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: AppSpace.control),
-            child: AdaptiveRow(
-              stackedGap: 0,
-              trailing: Semantics(
-                button: true,
-                label: 'Unblock $name',
-                excludeSemantics: true,
-                onTap: () => feed.unblock(id),
-                child: TextActionButton(
-                  text: 'Unblock',
-                  onPressed: () => feed.unblock(id),
-                ),
-              ),
-              child: Text(name, style: textTheme.bodyLarge),
-            ),
-          ),
-      ],
     );
   }
 }

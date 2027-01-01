@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
+import 'package:parkiwell/legal/legal_document.dart'
+    show withdrawHealthConsentLabel;
 import 'package:parkiwell/legal/legal_update_screen.dart';
 import 'package:parkiwell/motion_coach/motion_coach_preferences.dart';
 import 'package:parkiwell/settings/coaching_page.dart';
@@ -46,6 +48,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('open an earlier result'), findsOneWidget);
     expect(find.textContaining("Parkinson's disease"), findsOneWidget);
+    for (final item in [
+      'Your match scores, with the previous one for the same routine',
+      'Your scores for range of motion, pace, smoothness, and left and right '
+          'sides in each exercise',
+      'The number of exercises, how many were measured, and your planned and '
+          'completed repetitions',
+      'Your name, email address, images, and video',
+    ]) {
+      expect(find.text(item), findsOneWidget);
+    }
     await tester.tap(find.text("Don't allow"));
     await tester.pumpAndSettle();
     expect(coaching.aiSummaryEnabled, isFalse);
@@ -70,6 +82,14 @@ void main() {
     await pump(tester, LegalUpdateScreen(onComplete: () {}));
     expect(find.text('Export my records'), findsOneWidget);
     expect(find.text('Sign out'), findsOneWidget);
+    await tester.tap(find.text(withdrawHealthConsentLabel));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Delete your account and keep your records?'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Keep account'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Delete account'));
     await tester.pumpAndSettle();
     expect(find.byType(ErasePage), findsOneWidget);

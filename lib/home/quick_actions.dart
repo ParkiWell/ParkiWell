@@ -1,164 +1,84 @@
 import 'package:flutter/material.dart';
 
-import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
-import '../services/feature_flags.dart';
-import '../services/today_plan.dart';
+import '../services/home_layout.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
-import 'motion_coach_card.dart';
+import '../widgets/liquid_glass.dart' show raisedDecoration;
 
-/// What Home can open.
-class HomeActions {
-  final VoidCallback addMedication;
-  final VoidCallback logSymptom;
-
-  /// The guided movement videos. Motion Coach has its own card.
-  final VoidCallback openMovement;
-  final VoidCallback openSpeech;
-
-  const HomeActions({
-    required this.addMedication,
-    required this.logSymptom,
-    required this.openMovement,
-    required this.openSpeech,
-  });
-}
-
-/// The things a person can start at any time: log a symptom, open the guided
-/// movement or speech videos, and practice with Motion Coach.
+/// The things a person can start at any time, one tile for each.
 ///
-/// Every action is always here, whatever the health priorities are. The tiles
-/// keep their order, so each one stays where the hand expects it. A suggestion
-/// for the day fills its tile. The tiles come first, which keeps symptom
-/// logging in view on a small phone, except when the day suggests movement and
-/// Motion Coach can answer that.
+/// The saved priorities decide which [tiles] there are and their order. Nothing
+/// that happens during the day changes them, so each tile stays where the hand
+/// expects it.
 class QuickActions extends StatelessWidget {
-  final HomeActions actions;
-  final NextStep step;
+  final List<HomeTile> tiles;
+  final ValueChanged<HomeTile> onOpen;
 
-  /// Tour targets.
-  final GlobalKey? logSymptomKey;
-  final GlobalKey? motionCoachKey;
-
-  const QuickActions({
-    super.key,
-    required this.actions,
-    required this.step,
-    this.logSymptomKey,
-    this.motionCoachKey,
-  });
+  const QuickActions({super.key, required this.tiles, required this.onOpen});
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: FeatureFlags.shared,
-    builder: (context, _) =>
-        LayoutBuilder(builder: (context, box) => _build(context, box.maxWidth)),
-  );
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (context, box) => _build(context, box.maxWidth));
 
   Widget _build(BuildContext context, double width) {
-    final colors = context.colors;
-    final step = this.step;
-    final suggestsSymptom = step is LogSymptomStep;
-    final suggestsSpeech = step is PracticeStep && step.isSpeech;
-    final suggestsMovement = step is PracticeStep && !step.isSpeech;
-
-    // Five times the font size is the width of "Movement". When a third of the
-    // row cannot hold it, the tiles become a list.
+    // Five times the font size is the width of "Movement". When its share of
+    // the row cannot hold it, the tiles become a list.
     final fontSize = Theme.of(context).textTheme.titleSmall?.fontSize ?? 16;
-    final tileWidth = (width - AppSpace.s3 * 2) / 3;
-    final sideBySide =
-        tileWidth - AppSpace.s2 * 2 >=
-        MediaQuery.textScalerOf(context).scale(fontSize) * 5;
+    final tileWidth = (width - AppSpace.s3 * (tiles.length - 1)) / tiles.length;
+    final longestWord = MediaQuery.textScalerOf(context).scale(fontSize) * 5;
+    final sideBySide = tileWidth - AppSpace.s2 * 2 >= longestWord;
+    // A narrow tile gives up some of its margin for that word.
+    final margin = ((tileWidth - longestWord) / 2).clamp(
+      AppSpace.s2,
+      AppSpace.s4,
+    );
 
-    final actionTiles = [
-      _ActionTile(
-        key: logSymptomKey,
-        icon: AppIcons.symptom,
-        label: 'Log a symptom',
-        tint: colors.symptom,
-        isSuggested: suggestsSymptom,
-        isUpright: sideBySide,
-        onPressed: actions.logSymptom,
-      ),
-      _ActionTile(
-        icon: AppIcons.movement,
-        label: 'Movement sessions',
-        hint: 'Opens guided videos',
-        tint: colors.movement,
-        isSuggested: suggestsMovement && !motionCoachAvailable,
-        isUpright: sideBySide,
-        onPressed: actions.openMovement,
-      ),
-      _ActionTile(
-        icon: AppIcons.speech,
-        label: 'Speech sessions',
-        hint: 'Opens guided videos',
-        tint: colors.speech,
-        isSuggested: suggestsSpeech,
-        isUpright: sideBySide,
-        onPressed: actions.openSpeech,
-      ),
+    final children = [
+      for (final tile in tiles)
+        _ActionTile(
+          tile: tile,
+          uprightMargin: sideBySide ? margin : null,
+          onPressed: () => onOpen(tile),
+        ),
     ];
-    final tiles = sideBySide
-        ? IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (index, tile) in actionTiles.indexed) ...[
-                  if (index > 0) const SizedBox(width: AppSpace.s3),
-                  Expanded(child: tile),
-                ],
-              ],
-            ),
-          )
-        : Column(
-            children: [
-              for (final (index, tile) in actionTiles.indexed) ...[
-                if (index > 0) const SizedBox(height: AppSpace.s2),
-                tile,
-              ],
-            ],
-          );
-    if (!motionCoachAvailable) return tiles;
-
-    final coach = MotionCoachCard(key: motionCoachKey);
-    return Column(
-      children: [
-        suggestsMovement ? coach : tiles,
-        const SizedBox(height: AppSpace.s3),
-        suggestsMovement ? tiles : coach,
-      ],
+    if (!sideBySide) {
+      return Column(
+        children: [
+          for (final (index, tile) in children.indexed) ...[
+            if (index > 0) const SizedBox(height: AppSpace.s2),
+            tile,
+          ],
+        ],
+      );
+    }
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, tile) in children.indexed) ...[
+            if (index > 0) const SizedBox(width: AppSpace.s3),
+            Expanded(child: tile),
+          ],
+        ],
+      ),
     );
   }
 }
 
 class _ActionTile extends StatefulWidget {
-  final IconData icon;
-  final String label;
+  final HomeTile tile;
 
-  /// Says more to a screen reader than the label.
-  final String? hint;
-  final Color tint;
-
-  /// True for the action that the day suggests, which is filled.
-  final bool isSuggested;
-
-  /// True when the icon sits above the label.
-  final bool isUpright;
+  /// The space beside the label when the icon sits above it. Null when the icon
+  /// sits before the label.
+  final double? uprightMargin;
   final VoidCallback onPressed;
 
   const _ActionTile({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.tint,
-    required this.isSuggested,
-    required this.isUpright,
+    required this.tile,
+    required this.uprightMargin,
     required this.onPressed,
-    this.hint,
   });
 
   @override
@@ -172,87 +92,82 @@ class _ActionTileState extends State<_ActionTile> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final still = MediaQuery.disableAnimationsOf(context);
-    final suggested = widget.isSuggested;
-    final upright = widget.isUpright;
-    final icon = Icon(
-      widget.icon,
-      size: scaledIconSize(context, 28),
-      color: suggested ? colors.textOnPrimary : widget.tint,
-    );
-    final label = Text(
-      widget.label,
-      textAlign: upright ? TextAlign.center : TextAlign.start,
-      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-        color: suggested ? colors.textOnPrimary : null,
+    final margin = widget.uprightMargin;
+    final (glyph, tint, text) = switch (widget.tile) {
+      HomeTile.logSymptom => (AppIcons.symptom, colors.symptom, 'Log symptoms'),
+      HomeTile.movementVideos => (
+        AppIcons.movement,
+        colors.movement,
+        'Movement videos',
       ),
-    );
+      HomeTile.speechVideos => (
+        AppIcons.speech,
+        colors.speech,
+        'Speech videos',
+      ),
+    };
+    final icon = Icon(glyph, size: scaledIconSize(context, 28), color: tint);
+    final style = Theme.of(context).textTheme.titleSmall;
 
     return AnimatedScale(
-      scale: _pressed && !still ? 0.97 : 1,
-      duration: const Duration(milliseconds: 140),
-      curve: Curves.easeOut,
+      scale: _pressed && !still ? AppMotion.pressScale : 1,
+      duration: AppMotion.press,
+      curve: AppMotion.curve,
       child: Semantics(
         button: true,
-        hint: widget.hint,
-        child: Material(
-          color: suggested ? context.filledButtonColor : colors.surface,
-          shape: RoundedRectangleBorder(
+        child: DecoratedBox(
+          decoration: raisedDecoration(context),
+          child: Material(
+            type: MaterialType.transparency,
             borderRadius: BorderRadius.circular(AppRadius.card),
-            side: suggested
-                ? BorderSide.none
-                : BorderSide(color: colors.hairline),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onHighlightChanged: (value) => setState(() => _pressed = value),
-            onTap: widget.onPressed,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: 64,
-                minWidth: double.infinity,
-              ),
-              child: upright
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.s2,
-                        vertical: AppSpace.s4,
-                      ),
-                      child: Column(
-                        children: [
-                          icon,
-                          const SizedBox(height: AppSpace.s2),
-                          label,
-                        ],
-                      ),
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.card,
-                        vertical: AppSpace.s4,
-                      ),
-                      child: Row(
-                        children: [
-                          // Large text needs the width of the icon.
-                          if (!usesLargeText(context)) ...[
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onHighlightChanged: (value) => setState(() => _pressed = value),
+              onTap: widget.onPressed,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: AppSpace.row,
+                  minWidth: double.infinity,
+                ),
+                child: margin != null
+                    ? Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: margin,
+                          vertical: AppSpace.s4,
+                        ),
+                        child: Column(
+                          children: [
                             icon,
-                            const SizedBox(width: AppSpace.s4),
+                            const SizedBox(height: AppSpace.s2),
+                            Text(
+                              text,
+                              textAlign: TextAlign.center,
+                              style: style,
+                            ),
                           ],
-                          Expanded(child: label),
-                        ],
+                        ),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.card,
+                          vertical: AppSpace.s4,
+                        ),
+                        child: Row(
+                          children: [
+                            // Large text needs the width of the icon.
+                            if (!usesLargeText(context)) ...[
+                              icon,
+                              const SizedBox(width: AppSpace.s4),
+                            ],
+                            Expanded(child: WholeWordText(text, style: style)),
+                          ],
+                        ),
                       ),
-                    ),
+              ),
             ),
           ),
         ),
       ),
     );
   }
-}
-
-/// Opens the symptom form with a light press haptic.
-void openSymptomForm(BuildContext context) {
-  HapticUtils.lightImpact();
-  // The form returns to the screen that opened it when it gets this
-  // argument. Home then shows the new entry in the day.
-  Navigator.pushNamed(context, '/editLogScreen', arguments: 'fromList');
 }

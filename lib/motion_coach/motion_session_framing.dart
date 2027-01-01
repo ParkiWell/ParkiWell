@@ -1,66 +1,66 @@
-import '../theme/app_icons.dart';
 import 'motion_coach_session.dart';
 import 'motion_exercise_catalog.dart';
 import 'motion_routine_controller.dart';
-import 'motion_session_cue.dart';
+import 'motion_session_message.dart';
+import 'motion_session_words.dart';
 
 /// What to do next so that the coach can see enough, one step at a time.
 ///
-/// The words are read from 2 meters away and spoken as well.
+/// The sentence is spoken as well. [isAway] says that the session has paused
+/// because nobody was in view.
 MotionMessage framingMessage(
   MotionRoutineController controller,
   MotionExerciseDefinition exercise, {
   bool midMovement = false,
+  bool isAway = false,
 }) {
-  final bool seated = exercise.posture == MotionExercisePosture.seated;
-  final MotionBodyPart? hidden = controller.hiddenPart;
-  final String text = switch (controller.framingStatus) {
-    MotionFramingStatus.lookingForPerson =>
-      midMovement
-          ? 'Come back into view'
-          : seated
-          ? 'Sit where the camera can see you'
-          : 'Stand where the camera can see you',
-    MotionFramingStatus.multiplePeople => 'Make sure only you are in view',
-    MotionFramingStatus.showMoreBody || MotionFramingStatus.showLowerBody =>
-      controller.isHiddenPartUnclear
-          ? "The camera can't see your ${_name(hidden)} clearly"
-          : 'Move back to show your ${_name(hidden)}',
-    MotionFramingStatus.moveCloser => 'Come a little closer',
-    MotionFramingStatus.ready => "You're in view.",
-  };
+  final bool isGone =
+      controller.framingStatus == MotionFramingStatus.lookingForPerson;
+  final bool sits = exercise.equipment == MotionEquipment.chair;
+  final String part = _name(controller.hiddenPart);
   return MotionMessage(
+    switch (controller.framingStatus) {
+      MotionFramingStatus.lookingForPerson =>
+        midMovement || isAway
+            ? FramingLines.comeBack
+            : sits
+            ? FramingLines.sit
+            : FramingLines.stand,
+      MotionFramingStatus.multiplePeople => FramingLines.middle,
+      MotionFramingStatus.showMoreBody || MotionFramingStatus.showLowerBody =>
+        controller.isHiddenPartUnclear
+            ? FramingLines.unclear(part)
+            : FramingLines.needsOnlyFeet(exercise)
+            ? FramingLines.tilt(part)
+            : FramingLines.farther(part),
+      MotionFramingStatus.moveCloser => FramingLines.closer,
+      MotionFramingStatus.ready => SessionLines.inPosition,
+    },
     tone: MotionMessageTone.lost,
-    icon: AppIcons.hide,
-    text: text,
-    detail: midMovement ? 'Counting is paused.' : null,
+    spoken: isAway && isGone ? SessionLines.away : null,
   );
 }
 
 /// A second hint for someone who has not managed to get into view for a
-/// while, or null.
+/// while, or null. With two people in view it comes at once, because the
+/// second one may be there for safety and should not leave.
 String? framingHelp(MotionRoutineController controller) =>
-    !controller.isFramingStuck
+    controller.framingStatus == MotionFramingStatus.multiplePeople
+    ? 'If someone is helping you, they can stand beside you.'
+    : !controller.isFramingStuck
     ? null
     : switch (controller.framingStatus) {
         MotionFramingStatus.showLowerBody || MotionFramingStatus.showMoreBody
             when controller.isHiddenPartUnclear =>
-          'Face a light, and move anything in the way.',
+          'Face a light source, and move anything that blocks the view.',
         MotionFramingStatus.lookingForPerson =>
           'Use a well-lit room, and keep the phone steady.',
         MotionFramingStatus.showLowerBody =>
           'You can also tilt the phone down slightly.',
         MotionFramingStatus.showMoreBody =>
-          'You can also move the phone farther away.',
+          'Place it about 8 feet (2.5 meters) away.',
         _ => null,
       };
 
-String _name(MotionBodyPart? part) => switch (part) {
-  MotionBodyPart.head => 'face',
-  MotionBodyPart.shoulders => 'shoulders',
-  MotionBodyPart.elbows => 'elbows',
-  MotionBodyPart.hands => 'hands',
-  MotionBodyPart.hips || null => 'hips',
-  MotionBodyPart.knees => 'knees',
-  MotionBodyPart.feet => 'feet',
-};
+String _name(MotionBodyPart? part) =>
+    framingParts[(part ?? MotionBodyPart.hips).index];

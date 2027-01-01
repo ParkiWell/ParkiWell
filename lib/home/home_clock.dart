@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../widgets/adaptive_layout.dart';
+
 /// The current time, announced once at the start of every minute.
 ///
 /// Texts such as "in 40 minutes" listen to it directly, so a new minute
@@ -92,20 +94,6 @@ class _ClockTextState extends State<ClockText> {
   @override
   Widget build(BuildContext context) {
     _shown = widget.text(context, widget.clock.value);
-    return Text(_shown, style: widget.style);
+    return WholeWordText(_shown, style: widget.style);
   }
 }
-
-/// A time of day in the format the device uses, such as "8:00 AM".
-String clockTime(BuildContext context, DateTime time) =>
-    TimeOfDay.fromDateTime(time).format(context);
-
-const List<String> weekdayNames = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-];

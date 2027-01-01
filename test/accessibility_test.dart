@@ -26,7 +26,7 @@ void main() {
   setUp(() {
     singleton.firstTime = false;
     singleton.name = 'Test User';
-    singleton.page = 0;
+    singleton.page = AppTab.home;
   });
 
   /// Lets the one-time entrance of a screen finish. Text that is still

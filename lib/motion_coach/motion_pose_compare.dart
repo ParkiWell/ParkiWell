@@ -2,31 +2,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
-import 'package:motion_engine/motion_engine.dart' show ExerciseCueKind;
 
 import '../theme/app_theme.dart';
 import 'motion_body_painter.dart';
 import 'motion_coach_layout.dart';
-import 'motion_demonstration_view.dart' show GuideFigureTones;
 import 'motion_exercise_catalog.dart';
 
 /// Color of the limb to change. It differs from the guide's blue in
 /// brightness as well as hue, and a label always goes with it.
 const Color motionAttention = Color(0xFFD9660A);
-
-/// Whether a still picture of the furthest point shows what [kind] asks for.
-/// Pace and smoothness only exist in motion.
-bool poseShowsCue(ExerciseCueKind kind) => switch (kind) {
-  ExerciseCueKind.amplitude ||
-  ExerciseCueKind.smallerRange ||
-  ExerciseCueKind.symmetry ||
-  ExerciseCueKind.bothSides ||
-  ExerciseCueKind.sideLean ||
-  ExerciseCueKind.straighterElbows ||
-  ExerciseCueKind.straighterKnee ||
-  ExerciseCueKind.differentMovement => true,
-  _ => false,
-};
 
 /// The furthest point of a movement over the same point of the guide.
 ///
@@ -40,16 +24,12 @@ class MotionPoseCompare extends StatelessWidget {
     required this.you,
     required this.guide,
     required this.exercise,
-    this.guideLabel = 'Guide',
   });
 
   /// 33 landmarks in picture units that are equal in both directions.
   final List<Offset> you;
   final List<Offset> guide;
   final MotionExerciseDefinition exercise;
-
-  /// The live session calls it the guide, and a report the reference.
-  final String guideLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -58,10 +38,11 @@ class MotionPoseCompare extends StatelessWidget {
       guide: guide,
       exercise: exercise,
     );
-    final GuideFigureTones tones = GuideFigureTones.of(context);
+    final _Tones tones = _tonesOf(context);
     return Column(
       children: <Widget>[
-        Expanded(
+        SizedBox(
+          height: 184,
           child: RepaintBoundary(
             child: CustomPaint(
               size: Size.infinite,
@@ -74,13 +55,14 @@ class MotionPoseCompare extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 10),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        const SizedBox(height: AppSpace.s2),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: AppSpace.s6,
+          runSpacing: AppSpace.s1,
           children: <Widget>[
             const _Key(label: 'You', color: motionAttention),
-            const SizedBox(width: 28),
-            _Key(label: guideLabel, color: tones.highlight),
+            _Key(label: 'Demonstration', color: tones.highlight),
           ],
         ),
       ],
@@ -88,8 +70,21 @@ class MotionPoseCompare extends StatelessWidget {
   }
 }
 
-/// A gap shorter than this share of the torso needs no arrow.
-const double _smallGap = 0.22;
+/// The colors of the figures.
+typedef _Tones = ({Color body, Color highlight, Color stool});
+
+_Tones _tonesOf(BuildContext context) {
+  final bool dark = context.isDarkMode;
+  return (
+    body: dark ? const Color(0xFF4C6AA6) : const Color(0xFFA9C4F8),
+    highlight: context.colors.primary,
+    stool: dark ? const Color(0xFF26385F) : const Color(0xFFD5E2FB),
+  );
+}
+
+/// A gap shorter than this share of the torso needs no arrow. The repetitions of
+/// one instructor, seen from different places, are up to 0.28 apart.
+const double _smallGap = 0.3;
 
 /// The hands and feet that lead the exercise.
 const List<int> _arrowJoints = <int>[15, 16, 27, 28];
@@ -180,12 +175,7 @@ class _Key extends StatelessWidget {
         child: const SizedBox.square(dimension: 14),
       ),
       const SizedBox(width: 8),
-      Text(
-        label,
-        // The key shares a drawing of a fixed height with the two bodies.
-        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-        style: Theme.of(context).textTheme.titleLarge,
-      ),
+      Text(label, style: Theme.of(context).textTheme.bodyLarge),
     ],
   );
 }
@@ -201,7 +191,7 @@ class _ComparePainter extends CustomPainter {
   final List<Offset> you;
   final List<Offset> guide;
   final MotionExerciseDefinition exercise;
-  final GuideFigureTones tones;
+  final _Tones tones;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -297,89 +287,4 @@ class _ComparePainter extends CustomPainter {
       !listEquals(oldDelegate.you, you) ||
       !listEquals(oldDelegate.guide, guide) ||
       oldDelegate.tones != tones;
-}
-
-/// The comparison over the live picture, while a correction is on screen.
-class MotionCorrectionCard extends StatelessWidget {
-  const MotionCorrectionCard({
-    super.key,
-    required this.you,
-    required this.guide,
-    required this.exercise,
-  });
-
-  final List<Offset>? you;
-  final List<Offset>? guide;
-  final MotionExerciseDefinition exercise;
-
-  @override
-  Widget build(BuildContext context) {
-    final bool still = MediaQuery.disableAnimationsOf(context);
-    final List<Offset>? you = this.you;
-    final List<Offset>? guide = this.guide;
-    // The words of the cue are already spoken and announced.
-    return ExcludeSemantics(
-      child: IgnorePointer(
-        child: AnimatedSwitcher(
-          duration: Duration(milliseconds: still ? 0 : 320),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (Widget child, Animation<double> animation) =>
-              FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.12),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
-                ),
-              ),
-          child: you == null || guide == null
-              ? const SizedBox.expand()
-              : Align(
-                  alignment: Alignment.bottomCenter,
-                  child: LayoutBuilder(
-                    builder: (BuildContext context, BoxConstraints box) =>
-                        SizedBox(
-                          width: math.min(box.maxWidth, 520),
-                          height: math.min(box.maxHeight * 0.62, 340),
-                          child: Theme(
-                            // The card is white in either theme, so it stands
-                            // out from the camera picture.
-                            data: AppTheme.lightTheme(),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(30),
-                                boxShadow: <BoxShadow>[
-                                  BoxShadow(
-                                    color: motionNight.withValues(alpha: 0.4),
-                                    blurRadius: 28,
-                                    offset: const Offset(0, 10),
-                                  ),
-                                ],
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  14,
-                                  14,
-                                  14,
-                                  16,
-                                ),
-                                child: MotionPoseCompare(
-                                  you: you,
-                                  guide: guide,
-                                  exercise: exercise,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                  ),
-                ),
-        ),
-      ),
-    );
-  }
 }

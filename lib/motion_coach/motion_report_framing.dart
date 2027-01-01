@@ -2,26 +2,21 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/adaptive_layout.dart';
+import 'figure/figure_timing.dart';
+import 'figure/motion_figure.dart';
 import 'motion_exercise_catalog.dart';
-import 'motion_reference_library.dart';
-import 'motion_reference_view.dart';
 
-/// Shows what a usable video looks like: the whole figure inside a phone.
-///
-/// The figure sits or stands as [exercise] asks. Guides that come from the
-/// demonstration clips end at the knee, so the figure is always one with its
-/// feet in view.
+/// Shows what a usable video looks like: the whole person inside a phone, at the
+/// farthest point of [exercise], which needs the most room.
 class MotionReportFraming extends StatelessWidget {
   const MotionReportFraming({
     super.key,
     required this.exercise,
     required this.lines,
-    this.library,
   });
 
   final MotionExerciseDefinition exercise;
   final List<String> lines;
-  final MotionReferenceLibrary? library;
 
   @override
   Widget build(BuildContext context) {
@@ -37,15 +32,10 @@ class MotionReportFraming extends StatelessWidget {
       ],
     );
     final Widget phone = _Phone(
-      child: MotionReferenceView(
-        exercise: motionExerciseById(
-          exercise.posture == MotionExercisePosture.seated
-              ? 'seated_alternating_march'
-              : 'supported_shallow_knee_bend',
-        ),
-        library: library,
-        preferFigure: true,
-        onDark: false,
+      child: MotionFigure.still(
+        exercise: exercise,
+        at: const FigureMoment(1),
+        onStage: false,
       ),
     );
     if (usesLargeText(context)) {

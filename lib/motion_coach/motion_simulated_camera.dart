@@ -25,7 +25,11 @@ import 'motion_video_analyzer.dart';
 ///
 /// Debug builds on the simulator use it. A phone always uses its camera.
 class SimulatedMotionCamera implements MotionCaptureDriver {
-  SimulatedMotionCamera({required this.currentExercise, this.movementSize});
+  SimulatedMotionCamera({
+    required this.currentExercise,
+    this.movementSize,
+    this.label = 'Simulated camera',
+  });
 
   static bool get isNeeded =>
       kDebugMode &&
@@ -51,6 +55,10 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
   /// The default is a small first movement and full ones after it.
   final double Function()? movementSize;
 
+  /// Says in the picture that no camera is in use. Null leaves it out, for the
+  /// store screens, which name the source of the video beside the phone.
+  final String? label;
+
   final Stopwatch _clock = Stopwatch();
   final ValueNotifier<VideoPlayerController?> _picture =
       ValueNotifier<VideoPlayerController?>(null);
@@ -61,6 +69,7 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
   Duration _lastPosition = Duration.zero;
   bool _firstPass = true;
   bool _recording = false;
+  bool _isMeasuring = true;
   bool _disposed = false;
 
   @override
@@ -118,6 +127,7 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
     final Duration position = player.value.position;
     if (_recording && position < _lastPosition) _firstPass = false;
     _lastPosition = position;
+    if (!_isMeasuring) return;
     _onSample?.call(
       MotionPoseSample(
         detection: clip.at(
@@ -152,16 +162,25 @@ class SimulatedMotionCamera implements MotionCaptureDriver {
                   ),
           ),
         ),
-        const Align(
-          alignment: Alignment(0, 0.86),
-          child: Text(
-            'Simulated camera',
-            style: TextStyle(color: Colors.white70, fontSize: 13),
+        if (label case final String label)
+          Align(
+            alignment: const Alignment(0, 0.86),
+            child: Text(
+              label,
+              style: const TextStyle(color: Colors.white70, fontSize: 13),
+            ),
           ),
-        ),
       ],
     ),
   );
+
+  @override
+  void keepPerson({required bool isOn}) {
+    // The video shows one person.
+  }
+
+  @override
+  void setMeasuring({required bool isOn}) => _isMeasuring = isOn;
 
   @override
   Future<void> startRecording() async => _recording = true;

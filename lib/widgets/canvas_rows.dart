@@ -16,7 +16,6 @@ class CanvasRow extends StatelessWidget {
   /// is false.
   final Widget? trailing;
   final bool chevron;
-  final bool destructive;
   final VoidCallback onTap;
 
   /// Replaces the title and subtitle for a screen reader.
@@ -30,7 +29,6 @@ class CanvasRow extends StatelessWidget {
     this.leading,
     this.trailing,
     this.chevron = true,
-    this.destructive = false,
     this.semanticLabel,
   });
 
@@ -68,15 +66,10 @@ class CanvasRow extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        WholeWordText(
-                          title,
-                          style: textTheme.titleSmall?.copyWith(
-                            color: destructive ? context.colors.error : null,
-                          ),
-                        ),
+                        WholeWordText(title, style: textTheme.titleSmall),
                         if (subtitle != null) ...[
                           const SizedBox(height: 2),
-                          Text(subtitle!, style: textTheme.bodyMedium),
+                          WholeWordText(subtitle!, style: textTheme.bodyMedium),
                         ],
                       ],
                     ),

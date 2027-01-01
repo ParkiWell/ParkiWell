@@ -30,6 +30,29 @@ void main() {
       expect(mutation.payload['routine_id'], 'seated_foundation_v1');
     });
 
+    test('a queued practice session of an earlier version gets a time '
+        'zone', () async {
+      final store = _MemoryMutationJournalStore();
+      final engine = OfflineSyncEngine(store);
+      await engine.initialize();
+      final at = DateTime(2026, 12, 28, 20, 30);
+      await engine.enqueue(
+        mutationId: 'practice-1',
+        entityType: SyncEntityType.recoverySession,
+        entityId: 'session-1',
+        operation: SyncMutationOperation.upsert,
+        payload: <String, dynamic>{'completed_at': at.toIso8601String()},
+        clientUpdatedAt: DateTime.utc(2026, 12, 29),
+      );
+
+      final restored = OfflineSyncEngine(store);
+      await restored.initialize();
+      expect(
+        restored.pendingMutations.single.payload['completed_at'],
+        at.toUtc().toIso8601String(),
+      );
+    });
+
     test(
       'an unknown entity type from a future build is dropped, not fatal',
       () async {
@@ -242,6 +265,70 @@ void main() {
         expect(engine.deadLetteredMutations, isEmpty);
       },
     );
+
+    test(
+      'a change made while others are sent follows in the same pass',
+      () async {
+        final engine = OfflineSyncEngine(_MemoryMutationJournalStore());
+        await engine.initialize();
+        Future<void> record(String id) => engine.enqueue(
+          mutationId: 'mutation-$id',
+          entityType: SyncEntityType.medicationEvent,
+          entityId: id,
+          operation: SyncMutationOperation.upsert,
+          payload: const <String, dynamic>{'status': 'taken'},
+          clientUpdatedAt: DateTime.utc(2026, 12, 30),
+        );
+        await record('first');
+        await record('refused');
+
+        final sent = <List<String>>[];
+        final count = await engine.replay((batch) async {
+          sent.add([for (final mutation in batch) mutation.entityId]);
+          if (sent.length == 1) {
+            await record('second');
+            // The pass is still running, so this call has nothing to do.
+            expect(await engine.replay((_) async => {}), 0);
+          }
+          return {
+            for (final mutation in batch)
+              if (mutation.entityId != 'refused') mutation.mutationId,
+          };
+        });
+
+        // A refused change waits for the next pass and is not sent again here.
+        expect(sent, [
+          ['first', 'refused'],
+          ['second'],
+        ]);
+        expect(count, 2);
+        expect(engine.pendingMutations.single.entityId, 'refused');
+      },
+    );
+
+    test('a change of the next person is not sent in the pass of the '
+        'one before', () async {
+      final engine = OfflineSyncEngine(_MemoryMutationJournalStore());
+      await engine.initialize();
+      Future<void> record(String id) => engine.enqueue(
+        mutationId: 'mutation-$id',
+        entityType: SyncEntityType.log,
+        entityId: id,
+        operation: SyncMutationOperation.upsert,
+        payload: const <String, dynamic>{},
+        clientUpdatedAt: DateTime.utc(2026, 12, 30),
+      );
+      await record('theirs');
+      final sent = <String>[];
+      await engine.replay((batch) async {
+        sent.addAll(batch.map((mutation) => mutation.entityId));
+        engine.forget();
+        await record('mine');
+        return {for (final mutation in batch) mutation.mutationId};
+      });
+      expect(sent, ['theirs']);
+      expect(engine.pendingMutations.single.entityId, 'mine');
+    });
 
     test('an empty acknowledgement does not strand later batches', () async {
       final store = _MemoryMutationJournalStore();

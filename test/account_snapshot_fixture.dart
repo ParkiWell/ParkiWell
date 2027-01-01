@@ -1,0 +1,43 @@
+import 'package:parkiwell/settings/account_snapshot.dart';
+
+/// The account of a member whose records are all backed up, or what the
+/// arguments make of it.
+AccountSnapshot account({
+  bool isGuest = false,
+  bool accountsAvailable = true,
+  String? name = 'Janet Rivera',
+  bool signedIn = true,
+  bool storageAllowed = true,
+  bool online = true,
+  bool syncing = false,
+  DateTime? lastBackup,
+  DateTime? checkedAt,
+  int waiting = 0,
+  int refused = 0,
+  bool saveFailed = false,
+  bool resultsNotBackedUp = false,
+  int resultsKeptHere = 0,
+  bool unopened = false,
+  bool mayLeaveAccount = false,
+  DeletionState deletion = DeletionState.none,
+}) => (
+  isGuest: isGuest,
+  accountsAvailable: accountsAvailable,
+  signedIn: signedIn,
+  storageAllowed: storageAllowed,
+  name: name,
+  email: isGuest ? null : 'janet@example.com',
+  online: online,
+  syncing: syncing,
+  lastBackup: lastBackup,
+  checkedAt: checkedAt,
+  waiting: waiting,
+  refused: refused,
+  olderHistoryHidden: false,
+  saveFailed: saveFailed,
+  resultsNotBackedUp: resultsNotBackedUp,
+  resultsKeptHere: resultsKeptHere,
+  unopened: unopened,
+  mayLeaveAccount: mayLeaveAccount,
+  deletion: deletion,
+);

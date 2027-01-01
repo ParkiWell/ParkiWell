@@ -2,16 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../home/dose_recorder.dart' show DoseMark;
+import '../home/dose_recorder.dart';
 import '../services/today_plan.dart';
 import 'health_records.dart';
 import 'medication_day.dart';
-import 'settling_recorder.dart';
 
 /// Holds the doses of the day for a screen, and keeps them right as the
 /// records change and as time passes.
 mixin DoseDayListener<T extends StatefulWidget> on HealthRecordsListener<T> {
-  final SettlingRecorder recorder = SettlingRecorder();
+  final DoseRecorder recorder = DoseRecorder();
   late final AppLifecycleListener _lifecycle;
   Timer? _clock;
 
@@ -21,6 +20,12 @@ mixin DoseDayListener<T extends StatefulWidget> on HealthRecordsListener<T> {
   /// the doses it is confirming, and [settled] holds their answer.
   DoseMoment? moment;
   DoseMark? settled;
+
+  /// The keys of the doses that the main card asks for with its own button.
+  Set<String> get dosesOnCard => {
+    if (moment case final shown? when shown.isWaiting)
+      for (final dose in shown.doses) dose.key,
+  };
 
   /// The doses this screen shows out of the whole day.
   Iterable<PlannedDose> selectDoses(MedicationDay all) => all.doses;
@@ -41,22 +46,25 @@ mixin DoseDayListener<T extends StatefulWidget> on HealthRecordsListener<T> {
     super.dispose();
   }
 
-  void _refresh() {
-    if (mounted) setState(readRecords);
-  }
+  void _refresh() => updateWhenShown();
 
   /// Reads the day. A screen calls this from [readRecords].
   void readDoses() {
     final now = DateTime.now();
+    final all = MedicationDay.of(singleton, now);
     day = MedicationDay(
-      List.unmodifiable(selectDoses(MedicationDay.of(singleton, now))),
+      List.unmodifiable(selectDoses(all)),
+      date: all.date,
+      week: all.week,
+      unlisted: all.unlisted,
+      anytime: all.anytime,
     );
     _clock?.cancel();
     _clock = Timer(day.nextChange(now).difference(now), _refresh);
 
     final shown = moment;
     if (shown == null || !recorder.isSettling) {
-      moment = day.nextMoment(now);
+      moment = doseMomentOf(day.doses, now);
       settled = null;
       return;
     }

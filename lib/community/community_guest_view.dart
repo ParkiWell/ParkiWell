@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../screens/account_screen.dart';
+import '../settings/settings_widgets.dart' show openSettingsPage;
 import '../singleton.dart';
-import '../theme/app_theme.dart';
-import '../widgets/app_page.dart';
+import '../theme/app_icons.dart';
 import '../widgets/modern_button.dart';
-import 'community_resources.dart';
+import '../widgets/status_card.dart';
 
-/// Community for a person without a signed-in account: what an account
-/// opens, then every resource, which needs none.
+/// The feed for a person without a signed-in account: what an account gives and
+/// stores, and the ways to one.
 class CommunityGuestView extends StatelessWidget {
   final Singleton singleton;
 
@@ -16,78 +16,41 @@ class CommunityGuestView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      key: const PageStorageKey('community-guest-scroll'),
-      physics: const BouncingScrollPhysics(),
-      padding: pagePadding(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (singleton.isCloudConfigured)
-            _Invitation(isGuest: singleton.isGuest)
-          else
-            Text(
-              'Community posts are not available in this version of ParkiWell. '
-              'You can still use the resources below.',
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-          const SizedBox(height: AppSpace.section),
-          const CommunityResources(),
+    if (!singleton.isCloudConfigured) {
+      return const StatusCard(
+        title: "Community posts aren't available",
+        icon: AppIcons.community,
+        lines: [
+          "This version of ParkiWell doesn't support accounts. You can still "
+              'use everything under Resources.',
         ],
-      ),
-    );
-  }
-}
-
-class _Invitation extends StatelessWidget {
-  /// False for a member whose session ended, who needs to sign in.
-  final bool isGuest;
-
-  const _Invitation({required this.isGuest});
-
-  void _open(BuildContext context, {required bool signIn}) =>
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => AccountScreen(startInSignIn: signIn),
-        ),
       );
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          header: true,
-          child: Text(
-            isGuest
-                ? "Connect with the Parkinson's community"
-                : 'Sign in to view the community',
-            style: textTheme.headlineSmall,
-          ),
-        ),
-        const SizedBox(height: AppSpace.s2),
-        Text(
-          isGuest
-              ? 'Ask questions, share experiences, and learn from others living '
-                    "with Parkinson's. You need an account to read and write "
-                    'posts. Your posts show an alias unless you choose to use '
-                    'your name.'
-              : 'You need to be signed in to read and write posts.',
-          style: textTheme.bodyLarge?.copyWith(
-            color: context.colors.textSecondary,
-          ),
-        ),
-        const SizedBox(height: AppSpace.s6),
+    }
+    void open({required bool signIn}) =>
+        openSettingsPage<bool>(context, AccountScreen(startInSignIn: signIn));
+    final isGuest = singleton.isGuest;
+    return StatusCard(
+      title: 'Join the community',
+      icon: AppIcons.community,
+      leadsWithActions: true,
+      lines: [
+        'Ask questions and share your experience with other members.',
+        if (isGuest)
+          'You need an account to take part, and creating one also stores your '
+              'health records online. You can browse the resources without '
+              'an account.'
+        else
+          'Sign in to read and write posts. You can browse the resources '
+              'without signing in.',
+      ],
+      actions: [
         ModernButton(
           text: isGuest ? 'Create an account' : 'Sign in',
-          onPressed: () => _open(context, signIn: !isGuest),
+          onPressed: () => open(signIn: !isGuest),
         ),
-        const SizedBox(height: AppSpace.s2),
         TextActionButton(
           text: isGuest ? 'Sign in' : 'Create an account',
-          onPressed: () => _open(context, signIn: isGuest),
+          onPressed: () => open(signIn: isGuest),
         ),
       ],
     );

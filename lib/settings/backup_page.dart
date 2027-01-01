@@ -1,23 +1,28 @@
+import 'dart:convert' show LineSplitter;
+
 import 'package:flutter/material.dart';
 
-import '../Manage/record_summary.dart';
-import '../legal/legal_document.dart' show legalContactEmail;
+import '../legal/legal_consent.dart' show AccountConsentForm;
+import '../legal/legal_document.dart' show withdrawHealthConsentLabel;
+import '../legal/legal_update_screen.dart' show agreeToAccountStorage;
 import '../screens/account_screen.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
-import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
 import 'account_snapshot.dart';
 import 'backup_file.dart';
+import 'left_behind_notice.dart';
 import 'refused_changes_page.dart';
 import 'restore_page.dart';
 import 'settings_widgets.dart';
+import 'sign_out.dart' show confirmLeaveAccount;
+import 'stop_online_storage.dart';
 
-/// The state of the backup with the action it calls for, and backup files the
+/// Where the records are, the action that keeps them, and the backup files a
 /// person keeps on their own.
 class BackupPage extends StatefulWidget {
   final AccountReader readAccount;
@@ -34,9 +39,6 @@ class _BackupPageState extends State<BackupPage> {
 
   /// True after a backup started here did not finish.
   bool _lastAttemptFailed = false;
-
-  /// True while the account is being deleted.
-  bool _stopping = false;
 
   @override
   void initState() {
@@ -61,14 +63,7 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<void> _backUpNow() async {
-    var done = false;
-    try {
-      // Refused changes go back in the queue, or the backup skips them.
-      if (_account.refused > 0) await _singleton.retryDeadLetteredMutations();
-      done = await _singleton.syncNow();
-    } catch (_) {
-      // The queue could not be written, and is what it was before.
-    }
+    final done = await _singleton.backUpNow();
     if (!mounted) return;
     done ? HapticUtils.success() : HapticUtils.error();
     // The status card announces the result.
@@ -78,77 +73,107 @@ class _BackupPageState extends State<BackupPage> {
     });
   }
 
-  /// Keeps the records here and stops using the account.
-  Future<void> _leaveAccount() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final confirmed = await showChoiceDialog<bool>(
+  /// Asks for the consent that the backup waits for, and then backs up.
+  Future<void> _turnOnBackup() async {
+    final agreed = await openSettingsPage<bool>(
       context,
-      title: 'Continue without an account?',
-      message:
-          'Your records stay on this device, and nothing more is backed up '
-          'online.\n\n'
-          'This does not delete an account that still exists. Its online '
-          'records and community posts stay there, and you can delete them '
-          'after you sign in again.\n\n'
-          'If you sign in to an account later, the records on this device are '
-          'added to that account.',
-      primary: const DialogChoice('Continue without an account', true),
+      Builder(
+        builder: (page) => AppPage(
+          title: 'Online backup',
+          body: SettingsScroll(
+            children: [
+              AccountConsentForm(
+                isMember: true,
+                onAgreed: () => Navigator.pop(page, true),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
-    if (confirmed != true || !mounted) return;
-    final done = await _singleton.continueWithoutAccount();
-    if (!mounted) return;
-    done ? HapticUtils.success() : HapticUtils.error();
-    setState(() => _account = widget.readAccount());
-    showAppMessageOn(
-      messenger,
-      done
-          ? 'You are using ParkiWell without an account. Your records are '
-                'stored on this device.'
-          : "Couldn't save your choice. Your records are unchanged. Try again.",
-    );
+    if (agreed != true) return;
+    await agreeToAccountStorage();
+    if (mounted) await _backUpNow();
   }
 
-  /// Ends the consent to store health data in an account.
-  Future<void> _stopOnlineStorage() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final confirmed = await showChoiceDialog<bool>(
-      context,
-      title: 'Stop storing health data online?',
-      message:
-          'This withdraws your consent. Your account, its online records, and '
-          'your community posts will be permanently deleted.\n\n'
-          'Your records on this device are kept, including your Motion Coach '
-          'results, and you can keep using ParkiWell without an account. '
-          'ParkiWell first copies the records in your account to this device, '
-          'and deletes nothing if that fails.',
-      primary: const DialogChoice('Delete account and keep records', true),
+  Future<void> _leaveAccount() async {
+    await confirmLeaveAccount(context);
+    if (mounted) setState(() => _account = widget.readAccount());
+  }
+
+  /// What the person can do about [status], the main answer first. When records
+  /// exist only here, that is the way to keep them.
+  List<Widget> _actions(BackupStatus status) {
+    final account = _account;
+    ModernButton button(
+      String text,
+      VoidCallback onPressed, {
+      bool isOutlined = false,
+      bool isLoading = false,
+    }) => ModernButton(
+      text: text,
+      prefersOneLine: true,
+      onPressed: onPressed,
+      isOutlined: isOutlined,
+      isLoading: isLoading,
     );
-    if (confirmed != true || !mounted) return;
-    setState(() => _stopping = true);
-    final done = await _singleton.stopOnlineStorage();
-    if (!mounted) return;
-    done ? HapticUtils.success() : HapticUtils.error();
-    setState(() {
-      _stopping = false;
-      _account = widget.readAccount();
-    });
-    showAppMessageOn(
-      messenger,
-      !done && _singleton.accountCopyFailed
-          ? "Your records couldn't all be copied to this device, so nothing "
-                'was deleted. Check your connection and try again.'
-          : !done && _singleton.isAccountDeletionUnconfirmed
-          ? "ParkiWell couldn't confirm that your account was deleted. Your "
-                'records are still stored on this device. ParkiWell will check '
-                "again when you're connected to the internet."
-          : !done
-          ? 'Your account was not deleted. Check your connection and try '
-                'again.'
-          : _singleton.accountDeletionWasPartial
-          ? 'Your online records were deleted, but your sign-in record was '
-                'not. Email us at $legalContactEmail to have it removed.'
-          : 'Your account was deleted. Your records are stored on this device.',
+    final backUp = button(
+      account.unopened || account.deletion == DeletionState.unconfirmed
+          ? 'Check again'
+          : status.state == BackupState.attention
+          ? 'Try again'
+          : 'Back up now',
+      _backUpNow,
+      // Neither has anything for the person to do now.
+      isOutlined: status.state == BackupState.upToDate || !account.online,
+      isLoading: account.syncing,
     );
+    // The Builder gives the share sheet the button it belongs to.
+    Widget export({bool isOutlined = false}) => Builder(
+      builder: (context) => button(
+        'Export a backup file',
+        () => saveBackupFile(context),
+        isOutlined: isOutlined,
+      ),
+    );
+    return [
+      if (account.saveFailed)
+        export()
+      else if (account.isGuest) ...[
+        export(isOutlined: account.unopened),
+        // An account does not help with records that can't be opened.
+        if (account.accountsAvailable && !account.unopened)
+          button(
+            'Create an account',
+            () => openSettingsPage<bool>(context, const AccountScreen()),
+            isOutlined: true,
+          ),
+      ] else if (account.deletion == DeletionState.gone)
+        button('Continue without an account', _leaveAccount)
+      else if (!account.signedIn)
+        button(
+          'Sign in again',
+          () => openSettingsPage<bool>(
+            context,
+            const AccountScreen(startInSignIn: true),
+          ),
+        )
+      else if (!account.storageAllowed)
+        button('Turn on online backup', _turnOnBackup)
+      else
+        backUp,
+      if (account.mayLeaveAccount && account.deletion != DeletionState.gone)
+        TextActionButton(
+          text: 'Continue without an account',
+          onPressed: _leaveAccount,
+        ),
+      if (account.refused > 0)
+        TextActionButton(
+          text: 'View backup details',
+          onPressed: () =>
+              openSettingsPage<void>(context, const RefusedChangesPage()),
+        ),
+    ];
   }
 
   @override
@@ -157,18 +182,20 @@ class _BackupPageState extends State<BackupPage> {
     final status = describeBackup(
       account,
       DateTime.now(),
+      is24Hour: MediaQuery.alwaysUse24HourFormatOf(context),
       lastAttemptFailed: _lastAttemptFailed,
     );
-    final guest = account.isGuest;
 
     return AppPage(
       title: 'Backup and data',
       body: SettingsScroll(
         children: [
+          const LeftBehindNotice(),
           StatusCard(
             title: status.title,
-            lines: [status.detail],
+            lines: [...LineSplitter.split(status.detail), ?status.checked],
             isLive: true,
+            leadsWithActions: true,
             tone: switch (status.state) {
               BackupState.attention => StatusTone.attention,
               BackupState.upToDate => StatusTone.done,
@@ -180,87 +207,54 @@ class _BackupPageState extends State<BackupPage> {
               BackupState.waiting => AppIcons.clock,
               _ => null,
             },
-            actions: [
-              if (guest) ...[
-                if (account.accountsAvailable)
-                  ModernButton(
-                    text: 'Create an account',
-                    onPressed: () =>
-                        openSettingsPage<bool>(context, const AccountScreen()),
-                  ),
-              ] else if (account.deletion == DeletionState.gone)
-                ModernButton(
-                  text: 'Continue without an account',
-                  onPressed: _leaveAccount,
-                )
-              else if (account.signedIn)
-                ModernButton(
-                  text:
-                      account.unopened ||
-                          account.deletion == DeletionState.unconfirmed
-                      ? 'Check again'
-                      : 'Back up now',
-                  isOutlined: status.state == BackupState.upToDate,
-                  isLoading: account.syncing,
-                  onPressed: _backUpNow,
-                )
-              else
-                ModernButton(
-                  text: 'Sign in again',
-                  onPressed: () => openSettingsPage<bool>(
-                    context,
-                    const AccountScreen(startInSignIn: true),
-                  ),
+            actions: _actions(status),
+          ),
+          const SizedBox(height: AppSpace.section),
+          GroupedSection(
+            header: 'Keeping your records safe',
+            children: [
+              if (account.isGuest) ...[
+                const GroupedRow(
+                  title: 'If this device is lost or reset',
+                  subtitle:
+                      "You'll lose your records unless you have a backup.",
                 ),
-              if (account.mayLeaveAccount &&
-                  account.deletion != DeletionState.gone)
-                TextActionButton(
-                  text: 'Continue without an account',
-                  onPressed: _leaveAccount,
+                GroupedRow(
+                  title: 'If you switch to a new phone',
+                  subtitle:
+                      "Your records won't transfer automatically. Before you "
+                      'switch, export a backup file'
+                      '${account.accountsAvailable ? ' or create an account' : ''}.',
                 ),
-              if (account.refused > 0)
-                TextActionButton(
-                  text: 'View backup details',
-                  onPressed: () => openSettingsPage<void>(
-                    context,
-                    const RefusedChangesPage(),
-                  ),
-                ),
+              ],
+              // The app has no lock of its own.
+              const GroupedRow(
+                title: 'If someone can unlock this device',
+                subtitle: 'They can open ParkiWell and see your records.',
+              ),
             ],
           ),
           const SizedBox(height: AppSpace.section),
           GroupedSection(
             header: 'Backup files',
             footer: account.olderHistoryHidden
-                ? 'Some Motion Coach results in your account are not on this '
-                      'device, so a file exported here does not contain them.'
+                ? "Some Motion Coach results in your account aren't on this "
+                      "device, so a file exported here won't include them."
                 : null,
             children: [
-              // The Builder gives the share sheet the row it belongs to.
-              Builder(
-                builder: (context) => ValueRow(
-                  title: 'Export a backup file',
-                  onTap: () => saveBackupFile(context),
+              // The card above already offers it when it is the way to keep the
+              // records.
+              if (!account.isGuest && !account.saveFailed)
+                Builder(
+                  builder: (context) => ValueRow(
+                    title: 'Export a backup file',
+                    onTap: () => saveBackupFile(context),
+                  ),
                 ),
-              ),
               ValueRow(
                 title: 'Restore from a backup file',
                 onTap: () =>
                     openSettingsPage<void>(context, const RestorePage()),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.section),
-          GroupedSection(
-            header: 'Health summary',
-            children: [
-              ValueRow(
-                title: 'Share a summary',
-                subtitle: 'A readable text for you or your care team.',
-                onTap: () => openSettingsPage<void>(
-                  context,
-                  const RecordSummaryScreen(),
-                ),
               ),
             ],
           ),
@@ -269,13 +263,16 @@ class _BackupPageState extends State<BackupPage> {
             GroupedSection(
               header: 'Consent',
               children: [
-                ValueRow(
-                  title: 'Stop storing health data online',
-                  subtitle: _stopping
-                      ? 'Deleting your account…'
-                      : 'Delete your account and keep your records on this '
-                            'device.',
-                  onTap: _stopping ? () {} : _stopOnlineStorage,
+                StopOnlineStorage(
+                  builder: (context, onTap, {required isWorking}) => ValueRow(
+                    title: withdrawHealthConsentLabel,
+                    subtitle: isWorking
+                        ? StopOnlineStorage.working
+                        : 'Withdraws your consent to storing health data '
+                              'online. Your records stay on this device.',
+                    isDestructive: true,
+                    onTap: onTap,
+                  ),
                 ),
               ],
             ),

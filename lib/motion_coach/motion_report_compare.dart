@@ -8,12 +8,12 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
+import 'figure/motion_figure.dart';
 import 'motion_body_painter.dart';
-import 'motion_demonstration_view.dart';
-import 'motion_exercise_catalog.dart';
-import 'motion_reference_library.dart';
-import 'motion_reference_view.dart';
+import 'motion_feedback_copy.dart' show exercisePlural;
+import 'motion_instructor_clip.dart' show motionClipSource;
 import 'motion_report_playback.dart';
+import 'motion_report_player.dart';
 import 'motion_report_timeline.dart';
 import 'motion_coach_layout.dart' show motionAction;
 import 'motion_report_track.dart';
@@ -24,14 +24,23 @@ const Color reportTeal = Color(0xFF5CE1E6);
 const Color _panel = Color(0xFF111B31);
 const Color _quiet = Color(0xFFB8C4DA);
 
-/// The person's video and the reference side by side, with one timeline.
+/// The person's video and the demonstration side by side, with one timeline.
 ///
-/// Only the two pictures, their joints, and the playhead repaint while the
-/// videos play.
+/// Only the two pictures, the joints of the person, and the playhead repaint
+/// while the videos play. The clip of an instructor has no joints drawn on it,
+/// because nothing measures them while it plays.
 class MotionReportCompare extends StatelessWidget {
-  const MotionReportCompare({super.key, required this.playback});
+  const MotionReportCompare({
+    super.key,
+    required this.playback,
+    this.demonstrationDeg,
+  });
 
   final MotionReportPlayback playback;
+
+  /// The range of the demonstration, which turns the range of a repetition into
+  /// degrees. Without it the page names the share of the demonstrated range.
+  final int? demonstrationDeg;
 
   @override
   Widget build(BuildContext context) {
@@ -53,9 +62,16 @@ class MotionReportCompare extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  _NowShowing(playback: playback),
-                  const SizedBox(height: 12),
-                  MotionReportTimeline(playback: playback),
+                  _NowShowing(
+                    playback: playback,
+                    demonstrationDeg: demonstrationDeg,
+                  ),
+                  // Its marks are a few pixels wide. With large text, the
+                  // buttons below do the same with less aim.
+                  if (!usesLargeText(context)) ...<Widget>[
+                    const SizedBox(height: 12),
+                    MotionReportTimeline(playback: playback),
+                  ],
                   const SizedBox(height: 18),
                   _Controls(playback: playback),
                   ValueListenableBuilder<MotionReportGuide?>(
@@ -81,6 +97,8 @@ class MotionReportCompare extends StatelessWidget {
   }
 }
 
+/// The person and the demonstration beside each other. With large text, one
+/// stands below the other, and both have the whole width.
 class _Pictures extends StatelessWidget {
   const _Pictures({required this.playback});
 
@@ -92,6 +110,38 @@ class _Pictures extends StatelessWidget {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints box) {
         const double gap = 8;
+        final Widget person = _Picture(
+          key: const ValueKey<String>('report-person'),
+          label: 'You',
+          description:
+              'Your recording, with the measured body positions marked',
+          child: _PersonPicture(playback: playback, moving: moving),
+        );
+        final Widget demonstration = ValueListenableBuilder<MotionReportGuide?>(
+          valueListenable: playback.guide,
+          builder: (_, MotionReportGuide? guide, _) => _Picture(
+            key: const ValueKey<String>('report-guide'),
+            label: 'Demonstration',
+            description:
+                'Demonstration of '
+                '${exercisePlural(playback.exercise.exerciseId)}'
+                '${guide?.clip == null ? '' : ', a video of an instructor'}',
+            child: guide == null
+                ? const SizedBox.expand()
+                : _GuidePicture(guide: guide, playback: playback),
+          ),
+        );
+        if (usesLargeText(context)) {
+          final double height = math.min(box.maxWidth * 0.82, 320);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              SizedBox(height: height, child: person),
+              const SizedBox(height: gap),
+              SizedBox(height: height, child: demonstration),
+            ],
+          );
+        }
         final double width = (box.maxWidth - gap) / 2;
         // Wide movements get squarer pictures, so both people stay large. The
         // clips are wider than they are tall and need less height.
@@ -104,37 +154,9 @@ class _Pictures extends StatelessWidget {
           height: height,
           child: Row(
             children: <Widget>[
-              Expanded(
-                child: _Picture(
-                  key: const ValueKey<String>('report-person'),
-                  label: 'You',
-                  description:
-                      'Your recording, with the measured body positions marked',
-                  child: _PersonPicture(playback: playback, moving: moving),
-                ),
-              ),
+              Expanded(child: person),
               const SizedBox(width: gap),
-              Expanded(
-                child: ValueListenableBuilder<MotionReportGuide?>(
-                  valueListenable: playback.guide,
-                  builder: (_, MotionReportGuide? guide, _) => _Picture(
-                    key: const ValueKey<String>('report-guide'),
-                    label: guide?.clip == null
-                        ? 'Reference'
-                        : 'Reference video',
-                    description:
-                        'Reference for ${playback.exercise.shortTitle}',
-                    child: guide == null
-                        ? const SizedBox.expand()
-                        : _GuidePicture(
-                            guide: guide,
-                            exercise: playback.exercise,
-                            position: playback.guidePosition,
-                            moving: moving,
-                          ),
-                  ),
-                ),
-              ),
+              Expanded(child: demonstration),
             ],
           ),
         );
@@ -194,8 +216,9 @@ class _Picture extends StatelessWidget {
                           textScaler: MediaQuery.textScalerOf(
                             context,
                           ).clamp(maxScaleFactor: 1.3),
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(color: Colors.white),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.labelLarge?.copyWith(color: Colors.white),
                         ),
                       ),
                     ),
@@ -268,47 +291,25 @@ class _PersonPicture extends StatelessWidget {
 }
 
 class _GuidePicture extends StatelessWidget {
-  const _GuidePicture({
-    required this.guide,
-    required this.exercise,
-    required this.position,
-    required this.moving,
-  });
+  const _GuidePicture({required this.guide, required this.playback});
 
   final MotionReportGuide guide;
-  final MotionExerciseDefinition exercise;
-  final ValueNotifier<Duration> position;
-  final Set<int> moving;
+  final MotionReportPlayback playback;
 
   @override
-  Widget build(BuildContext context) {
-    if (guide.figure case final MotionDemonstrationLoop loop) {
-      return RepaintBoundary(
-        child: CustomPaint(
-          size: Size.infinite,
-          painter: _FigurePainter(
-            loop: loop,
-            position: position,
-            exercise: exercise,
-            tones: GuideFigureTones.of(context, onDark: true),
-          ),
-        ),
-      );
-    }
-    final joints = guide.joints;
-    return _Placed(
-      aspectRatio: guide.clip!.aspectRatio,
-      person: joints?.bounds ?? const Rect.fromLTRB(0, 0, 1, 1),
-      picture: guide.clip!.buildPicture(),
-      joints: joints == null
-          ? null
-          : _JointsPainter(
-              position: position,
-              jointsAt: joints.at,
-              moving: moving,
-            ),
-    );
-  }
+  Widget build(BuildContext context) => switch (guide.clip) {
+    final MotionReportPlayer clip => _Placed(
+      aspectRatio: clip.aspectRatio,
+      person: guide.instructor,
+      picture: clip.buildPicture(),
+      joints: null,
+    ),
+    // The name of the picture is below the feet.
+    null => Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 40),
+      child: MotionFigure(exercise: playback.exercise, moment: playback.figure),
+    ),
+  };
 }
 
 class _JointsPainter extends CustomPainter {
@@ -350,77 +351,12 @@ class _JointsPainter extends CustomPainter {
       oldDelegate.moving != moving;
 }
 
-/// The guide figure at the position the report sets.
-///
-/// MotionReferenceView keeps its own time. The figure here has to start over
-/// with each replayed repetition and slow down with the person's video.
-class _FigurePainter extends CustomPainter {
-  _FigurePainter({
-    required this.loop,
-    required this.position,
-    required this.exercise,
-    required this.tones,
-  }) : super(repaint: position);
-
-  final MotionDemonstrationLoop loop;
-  final ValueNotifier<Duration> position;
-  final MotionExerciseDefinition exercise;
-  final GuideFigureTones tones;
-
-  late final Rect _bounds = _measure();
-
-  Rect _measure() {
-    double left = double.infinity, top = double.infinity;
-    double right = double.negativeInfinity, bottom = double.negativeInfinity;
-    for (int at = 0; at < loop.pointsXy.length; at += 2) {
-      left = math.min(left, loop.pointsXy[at]);
-      right = math.max(right, loop.pointsXy[at]);
-      top = math.min(top, loop.pointsXy[at + 1]);
-      bottom = math.max(bottom, loop.pointsXy[at + 1]);
-    }
-    return Rect.fromLTRB(left, top, right, bottom);
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (_bounds.isEmpty) return;
-    // The outline reaches past the joints, most of all at the head.
-    final double margin = size.shortestSide * 0.1;
-    final double scale = math.min(
-      (size.width - margin * 2) / _bounds.width,
-      (size.height - margin * 3) / _bounds.height,
-    );
-    final Offset origin =
-        Offset(size.width / 2, size.height / 2) - _bounds.center * scale;
-    final double frame =
-        position.value.inMicroseconds / 1000 / loop.frameIntervalMs;
-    final List<Offset> from = loop.frame(frame.floor());
-    final List<Offset> to = loop.frame(frame.floor() + 1);
-    final double mix = frame - frame.floor();
-    paintGuideFigure(
-      canvas,
-      <Offset>[
-        for (int i = 0; i < from.length; i += 1)
-          origin + Offset.lerp(from[i], to[i], mix)! * scale,
-      ],
-      body: tones.body,
-      highlight: tones.highlight,
-      stool: tones.stool,
-      active: exercise.activeLandmarks,
-      seated: exercise.posture == MotionExercisePosture.seated,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_FigurePainter oldDelegate) =>
-      oldDelegate.loop != loop || oldDelegate.position != position;
-}
-
-/// Names the repetition on screen and how it compared.
+/// Names the repetition on screen, with its range and its time.
 class _NowShowing extends StatelessWidget {
-  const _NowShowing({required this.playback});
+  const _NowShowing({required this.playback, required this.demonstrationDeg});
 
   final MotionReportPlayback playback;
+  final int? demonstrationDeg;
 
   @override
   Widget build(BuildContext context) {
@@ -434,15 +370,17 @@ class _NowShowing extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
-              rep == null
-                  ? '${reps.length} '
-                        '${reps.length == 1 ? 'repetition' : 'repetitions'}'
-                  : 'Repetition ${rep.index} of ${reps.length}',
+              rep == null ? 'Repetitions' : 'Repetition ${rep.index}',
               style: text.titleLarge?.copyWith(color: Colors.white),
             ),
             const SizedBox(height: 2),
             Text(
-              rep?.note ?? 'Select a repetition to watch it.',
+              rep == null
+                  ? 'Select one to watch it.'
+                  : '${switch (demonstrationDeg) {
+                      final int degrees => '${(degrees * rep.rangeRatio).round()}°',
+                      null => '${(100 * rep.rangeRatio).round()}% of the demonstrated range',
+                    }}, ${rep.durationS.toStringAsFixed(1)} seconds',
               style: text.bodyMedium?.copyWith(color: _quiet),
             ),
           ],
@@ -459,34 +397,39 @@ class _Controls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool hasOthers = playback.repetitions.length > 1;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            _RoundButton(
-              icon: AppIcons.back,
-              label: 'Previous repetition',
-              onPressed: () => unawaited(playback.step(-1)),
-            ),
-            const SizedBox(width: AppSpace.s6),
+            if (hasOthers) ...<Widget>[
+              _RoundButton(
+                icon: AppIcons.back,
+                label: 'Previous repetition',
+                onPressed: () => unawaited(playback.step(-1)),
+              ),
+              const SizedBox(width: AppSpace.s6),
+            ],
             ValueListenableBuilder<bool>(
               valueListenable: playback.playing,
               builder: (_, bool playing, _) => _RoundButton(
                 icon: playing ? AppIcons.pause : AppIcons.play,
                 label: playing ? 'Pause both videos' : 'Play both videos',
-                size: 68,
+                size: 72,
                 color: motionAction,
                 onPressed: () => unawaited(playback.toggle()),
               ),
             ),
-            const SizedBox(width: AppSpace.s6),
-            _RoundButton(
-              icon: AppIcons.forward,
-              label: 'Next repetition',
-              onPressed: () => unawaited(playback.step(1)),
-            ),
+            if (hasOthers) ...<Widget>[
+              const SizedBox(width: AppSpace.s6),
+              _RoundButton(
+                icon: AppIcons.forward,
+                label: 'Next repetition',
+                onPressed: () => unawaited(playback.step(1)),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: AppSpace.s4),
@@ -507,7 +450,7 @@ class _RoundButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
-    this.size = 52,
+    this.size = 60,
     this.color = const Color(0xFF1B2742),
   });
 

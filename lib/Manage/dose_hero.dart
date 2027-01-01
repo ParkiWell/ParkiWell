@@ -7,10 +7,12 @@ import '../home/drawn_check.dart';
 import '../services/today_plan.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/date_words.dart';
+import '../utils/words.dart';
+import '../widgets/adaptive_layout.dart';
 import '../widgets/silk.dart';
 import '../widgets/smooth_size.dart';
 import '../widgets/status_card.dart';
-import 'day_words.dart';
 import 'medication_day.dart';
 
 /// The state of today's doses: a prominent card for a dose that needs a record
@@ -20,14 +22,27 @@ class DoseHero extends StatelessWidget {
   final MedicationDay day;
 
   /// The next planned dose on a later day.
-  final NextDose? upNext;
+  final LaterDose? upNext;
 
   /// Set for a short time after the doses in [moment] were recorded. The
   /// card confirms this answer before it moves on.
   final DoseMark? settled;
   final bool showName;
+
+  /// See [DoseToRecord.isCompact].
+  final bool isCompact;
+
+  /// True when the doses of today belong to records of another medication or
+  /// another time, so that [day] is empty although they are recorded.
+  final bool isRecordedElsewhere;
+
+  /// True when a dose of today can be missing in [day], see `TodayPlan.unlisted`.
+  final bool isPartial;
   final ValueChanged<List<PlannedDose>> onTaken;
   final ValueChanged<List<PlannedDose>> onMore;
+
+  /// See [DoseToRecord.onOpenMedication].
+  final ValueChanged<PlannedDose>? onOpenMedication;
 
   const DoseHero({
     super.key,
@@ -35,9 +50,13 @@ class DoseHero extends StatelessWidget {
     required this.day,
     required this.onTaken,
     required this.onMore,
+    this.onOpenMedication,
     this.upNext,
     this.settled,
     this.showName = true,
+    this.isCompact = false,
+    this.isRecordedElsewhere = false,
+    this.isPartial = false,
   });
 
   @override
@@ -68,26 +87,28 @@ class DoseHero extends StatelessWidget {
   }
 
   Widget _buildMoment(BuildContext context, DoseMoment moment) {
+    final now = DateTime.now();
+    final compact = isCompact && DoseToRecord.fitsCompact(moment.doses);
     final body = DoseToRecord(
       doses: moment.doses,
-      timing: (style) => Text(
-        scheduledLabel(context, moment.slot, DateTime.now()),
-        style: style,
+      isCompact: compact,
+      timing: (style) => WholeWordText(
+        doseTiming(context, moment.slot, now, isShort: compact),
+        // One line of large text needs no room between lines.
+        style: usesLargeText(context) ? style?.copyWith(height: 1.2) : style,
       ),
-      isNotRecorded: moment.phase != DosePhase.due,
+      status: moment.phase == DosePhase.due
+          ? null
+          : doseStatus(context, moment.doses.first, now),
       showName: showName,
       onTaken: () => onTaken(moment.doses),
       onMore: () => onMore(moment.doses),
+      onOpenMedication: onOpenMedication,
     );
     final mark = settled;
     return HeroSurface(
       seed: 1.3,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.card,
-        AppSpace.s6,
-        AppSpace.card,
-        AppSpace.s4,
-      ),
+      padding: DoseToRecord.paddingOf(context, isCompact: compact),
       child: mark == null
           ? body
           // The confirmation takes the exact place of the content it confirms,
@@ -110,22 +131,22 @@ class DoseHero extends StatelessWidget {
   }
 
   Widget _buildResting(BuildContext context, DoseMoment? later) {
-    final next = later == null
-        ? upNext?.describe(context)
-        : 'Next dose today at ${clockTime(context, later.slot!)}';
-    final isComplete = later == null && day.isComplete;
+    final following = upNext;
+    final isComplete = later == null && (day.isComplete || isRecordedElsewhere);
     return StatusCard(
-      title: isComplete
-          ? showName
-                ? "Today's medications are recorded"
-                : "Today's doses are recorded"
-          : later != null
-          ? 'No doses to record right now'
+      title: later != null
+          ? 'Next dose today at ${clockTime(context, later.slot!)}'
+          : isComplete
+          ? completeDayLabel(isPartial: isPartial)
+          : isPartial
+          ? completeDayLabel(isPartial: true)
           : 'No doses scheduled today',
       lines: [
-        if (isComplete)
+        if (later != null && showName) doseNames(later.doses),
+        if (isComplete && day.takenCount + day.skippedCount > 0)
           doseCounts(taken: day.takenCount, skipped: day.skippedCount),
-        ?next,
+        if (later == null && following != null)
+          laterDoseLabel(context, following, DateTime.now()),
       ],
       tone: isComplete ? StatusTone.done : StatusTone.neutral,
       icon: isComplete ? null : AppIcons.clock,

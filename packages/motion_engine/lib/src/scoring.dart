@@ -2,8 +2,7 @@
 ///
 /// Every component runs from 0 to 100. The plateaus are set so that the
 /// instructor in the reference footage, analyzed as if they were a user,
-/// scores at least 90. Below the plateaus, the range and tempo curves reach
-/// zero where the engine stops counting a movement at all.
+/// scores at least 90. Whether a movement counts does not depend on its score.
 library;
 
 import 'dart:math' as math;
@@ -43,7 +42,7 @@ final class ExerciseRepScore {
 
 /// Score the range as a share of the reference range.
 ///
-/// Full marks run from 0.9 to 1.5. Below 0.25 a movement is not counted.
+/// Full marks run from 0.9 to 1.5, and a quarter of the reference scores zero.
 double scoreRange(double romRatio) {
   if (!romRatio.isFinite || romRatio <= 0) {
     return 0.0;
@@ -109,6 +108,29 @@ double combineScores(
     weight += symmetryWeight;
   }
   return _clamp(math.min(weighted / weight, rangeScore + rangeLead));
+}
+
+/// Fewest measured repetitions that support a movement match score.
+const int minimumScoredRepetitions = 3;
+
+/// Share of a person's usual range from which on no more range is asked for.
+const double usualRangeShare = 0.9;
+
+/// The movement match score of an exercise or a session: the mean score of
+/// its measured repetitions.
+///
+/// It is null for fewer than [minimumScoredRepetitions], and for a reference
+/// that was not measured from a person, because a number out of 100 would then
+/// claim more than the comparison supports. Completion never changes it.
+double? movementMatchScore(
+  Iterable<double> repetitionScores, {
+  required bool isMeasured,
+}) {
+  final List<double> scores = repetitionScores.toList(growable: false);
+  if (!isMeasured || scores.length < minimumScoredRepetitions) {
+    return null;
+  }
+  return scores.reduce((double a, double b) => a + b) / scores.length;
 }
 
 /// Score one repetition from its measured ratios.

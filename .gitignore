@@ -86,6 +86,10 @@ local.properties
 # Secrets (never commit)
 secrets/
 *.secret
+*.key
+*.p8
+/key
+/key.txt
 
 # Internal working documents. Everything committed here is public, so market
 # research, release checklists, and store copy stay out of the repository.
@@ -99,3 +103,8 @@ secrets/
 
 # Library package lockfiles (resolved by CI; only the app lockfile is pinned)
 /packages/*/pubspec.lock
+
+# App Store campaign: the rendered scene and the review pictures are made by
+# marketing/generate.py.
+/marketing/campaign/scene/
+/marketing/previews/*/panorama-master.png

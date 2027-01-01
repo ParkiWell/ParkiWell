@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
-import '../Recovery/recovery_data.dart' show completionOn, formatRecoveryDate;
-import '../theme/app_icons.dart';
+import '../Recovery/recovery_data.dart' show completionOn;
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import 'app_feedback.dart';
+import 'app_modal.dart';
+import 'choice_row.dart';
+import 'day_chooser.dart';
 import 'modern_button.dart';
 import 'sheet_frame.dart';
+import '../utils/date_words.dart';
 
 /// Saves a completion at the given time and returns how often the session
 /// has now been done.
@@ -25,10 +28,8 @@ Future<int?> showRecoveryLogSheet({
   required RecoveryLogSave onSave,
   int Function(DateTime day)? timesRecorded,
 }) {
-  return showModalBottomSheet<int>(
+  return showAppSheet<int>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
     builder: (_) => _RecoveryLogSheet(
       title: title,
       onSave: onSave,
@@ -77,14 +78,14 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
 
   Future<void> _chooseDate() async {
     if (_isSaving) return;
-    final picked = await showDatePicker(
+    final picked = await showDayChooser(
       context: context,
-      initialDate: _date,
-      firstDate: DateTime(2000),
-      lastDate: _today,
-      helpText: 'Completion date',
+      title: 'When did you do it?',
+      selected: _date,
+      first: DateTime(2000),
+      last: _today,
     );
-    if (picked != null && mounted) _select(DateUtils.dateOnly(picked));
+    if (picked != null && mounted) _select(picked);
   }
 
   Future<void> _save() async {
@@ -116,7 +117,7 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
     // While it saves, the history already has the new session.
     final earlier = _isSaving ? 0 : widget.timesRecorded?.call(_date) ?? 0;
     final sheet = SheetFrame(
-      title: 'When did you complete it?',
+      title: 'When did you do it?',
       description: widget.title,
       action: ModernButton(
         text: earlier == 0 ? 'Add to history' : 'Add another session',
@@ -128,21 +129,21 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _DayOption(
+            ChoiceRow(
               label: 'Today',
               selected: _date == _today,
               onTap: () => _select(_today),
             ),
-            const SizedBox(height: AppSpace.s3),
-            _DayOption(
+            const SizedBox(height: AppSpace.s2),
+            ChoiceRow(
               label: 'Yesterday',
               selected: _date == _yesterday,
               onTap: () => _select(_yesterday),
             ),
-            const SizedBox(height: AppSpace.s3),
-            _DayOption(
+            const SizedBox(height: AppSpace.s2),
+            ChoiceRow(
               label: _isOtherDay
-                  ? formatRecoveryDate(_date)
+                  ? nearOrCalendarDay(_date, DateTime.now())
                   : 'Choose another date',
               selected: _isOtherDay,
               onTap: _chooseDate,
@@ -152,8 +153,8 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  'This session is already in your history for this day. Add '
-                  'it again only if you completed it more than once.',
+                  "You've already logged this session for that day. Add it "
+                  'again only if you did it more than once.',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ),
@@ -175,63 +176,6 @@ class _RecoveryLogSheetState extends State<_RecoveryLogSheet> {
         behavior: HitTestBehavior.opaque,
         onVerticalDragStart: _isSaving ? (_) {} : null,
         child: sheet,
-      ),
-    );
-  }
-}
-
-/// One day to choose. The selected one is filled and carries a check, so it
-/// does not depend on color alone.
-class _DayOption extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _DayOption({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final foreground = selected ? colors.textOnPrimary : colors.textPrimary;
-    return Semantics(
-      button: true,
-      selected: selected,
-      inMutuallyExclusiveGroup: true,
-      child: Material(
-        color: selected ? context.filledButtonColor : colors.surfaceVariant,
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 60),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.titleMedium?.copyWith(color: foreground),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Icon(
-                    selected ? AppIcons.checkCircle : AppIcons.circle,
-                    size: 24,
-                    color: selected ? foreground : colors.border,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
