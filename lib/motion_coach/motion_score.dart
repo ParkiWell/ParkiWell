@@ -99,7 +99,7 @@ const String movementScoreMeaning =
 
 /// What goes into the score, for the part of a page about the method.
 const String movementScoreBasis =
-    'It takes your range of motion, pace, and smoothness into account.';
+    'It is based on your range of motion, pace, and smoothness.';
 
 /// Why an exercise with a measured demonstration has no score.
 const String noScoreYet =

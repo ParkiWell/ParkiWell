@@ -154,13 +154,13 @@ void main() {
       expect(
         notes(all),
         contains(
-          'Days without symptom entries do not necessarily indicate an absence '
-          'of symptoms. Doses without a record may still have been taken.',
+          'A day without a symptom entry does not necessarily mean there were no '
+          'symptoms. A dose without a record may still have been taken.',
         ),
       );
       expect(
         notes(summary(medications: medications)),
-        contains('Doses without a record may still have been taken.'),
+        contains('A dose without a record may still have been taken.'),
       );
     });
 
@@ -308,7 +308,8 @@ void main() {
       expect(
         notes(all),
         contains(
-          'Each mark is one rated entry. Days without a mark have no rated entry '
+          'Each mark represents one rated entry. Days without a mark have no rated '
+          'entry '
           'for that symptom.',
         ),
       );
@@ -553,7 +554,7 @@ void main() {
     });
 
     test('says when the date is the one of a saved video', () {
-      const added = 'when it was added to ParkiWell.';
+      const added = 'when the video was added to ParkiWell.';
       expect(
         notes(
           summary(results: [result(2, 60, isDateKnown: false)]),
@@ -573,7 +574,8 @@ void main() {
     ScheduleLine line(String name) =>
         (name: name, details: '', schedules: ['Every day']);
     const note =
-        'Medications without a recorded dose in this period are not included.';
+        'Medications without a recorded dose in this period are not included in '
+        'these totals.';
     final medications = [
       MedicationDoses('Levodopa', details: '')
         ..doses.add(dose(3, DoseState.taken)),

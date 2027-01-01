@@ -197,7 +197,7 @@ class ReportFindings {
           value: _seconds(back),
         ),
       if (withPhases && hold != null)
-        (label: 'Holding the position', value: _seconds(hold)),
+        (label: 'Hold duration', value: _seconds(hold)),
       if (!onlyPhases) ...<MeasuredValue>[
         if ((read('first_percent'), read('last_percent'), read('group_size'))
             case (

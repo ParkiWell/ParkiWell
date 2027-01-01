@@ -4,7 +4,7 @@ Effective and last updated: December 31, 2026.
 
 ## 1. Who this policy covers
 
-This policy applies to consumer health data under Nevada law (NRS 603A.400 to 603A.550). It covers people who have requested a product or service from ParkiWell and who live in Nevada or whose consumer health data is collected there. "We" means ParkiWell.
+This policy applies to consumer health data under Nevada law (NRS 603A.400 to 603A.550). It covers people who have requested a product or service from ParkiWell and who live in Nevada or whose consumer health data is collected there. In this policy, "ParkiWell," "we," "us," and "our" mean Parkiwell Inc., a California nonprofit public benefit corporation.
 
 ## 2. Health data we collect, and how we use it
 

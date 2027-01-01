@@ -23,19 +23,19 @@ yet.
 
 ## Motion Coach
 
-Motion Coach uses the front camera to count repetitions and show how far you move
-while you exercise. Place the phone in front of you, raise one hand when you are
-ready, and follow one instruction at a time. You can take a break whenever you
-need one.
+Motion Coach uses your phone's camera to analyze movement, count repetitions, and
+provide real-time feedback on your exercise form. Each exercise is guided by an
+animated demonstration, on-screen prompts, and optional spoken feedback.
 
 <p align="center">
   <img src="marketing/readme/motion-coach.webp" alt="Motion Coach: the instructions for arm raises, the live count in a routine, the report with a suggestion, and the video beside the demonstration. Exercise video: National Institute on Aging, NIH." width="100%">
 </p>
 
-Afterward, a report shows how many repetitions you completed and how far you
-moved compared with the demonstration and with your earlier sessions. It ends
-with one suggestion for next time, and you can watch any repetition beside the
-demonstration.
+After an individual exercise, a detailed report compares your range of motion and
+pace with the demonstration, shows how evenly you moved both sides of your body,
+and offers a suggestion for next time. You can replay individual repetitions side
+by side with the demonstration. Your session history shows how your range of
+motion varies from one session to the next.
 
 The library has 17 seated and standing exercises and four routines. Motion Coach
 provides camera-based feedback for 14 of the 17 exercises. All 17 can also be
@@ -51,17 +51,17 @@ never uploaded. Motion Coach is not a medical assessment.
 ### Medications
 
 Set times for a medication, or choose "Once a day, at any time" or "As needed".
-Record each dose as taken or skipped, for today or any earlier day, at the time
-it was actually taken. You can correct a record, undo a change, and look back
-through the dose history. Reminders follow the schedule and can hide medication
-names on the lock screen.
+Record each dose as taken or skipped, for today or an earlier day. For a dose
+that you took, you can also enter the actual time. You can correct a record, undo
+a change, and review your complete dose history. Reminders follow the schedule
+and can hide medication names on the lock screen.
 
 ### Symptoms
 
 Log multiple symptoms at once, rate their severity, and add a note. You can also
-add custom symptoms. Trends show how often you logged each symptom and how its
-severity varied, alongside the previous period. ParkiWell does not draw medical
-conclusions from them.
+add custom symptoms. Review changes in symptom frequency and severity compared
+with the previous period. ParkiWell presents what you recorded and does not draw
+medical conclusions from it.
 
 ### Health summary
 
@@ -71,9 +71,9 @@ spreadsheet.
 
 ### Practice
 
-Watch movement and speech videos from Parkinson's organizations, and set weekly
-goals if you want them. Completed sessions are added to your history. You can
-also log other activities, such as a walk or an exercise class.
+Follow movement and speech videos from Parkinson's organizations, and set optional
+weekly practice goals. Completed sessions are added to your history, where you
+can also log other activities, such as a walk or an exercise class.
 
 ### Community
 
@@ -100,8 +100,8 @@ use. ParkiWell's interface is designed with them in mind.
 - **System accessibility settings.** ParkiWell supports dark mode, Bold Text,
   Increase Contrast, and Reduce Motion, and provides labels for VoiceOver and
   TalkBack.
-- **Quick setup.** Setup takes three short screens. You choose what appears first
-  on Home and can add everything else later.
+- **Quick setup.** Get started in three steps. Choose what appears first on Home
+  and add everything else later.
 
 ## Data and privacy
 
@@ -111,7 +111,7 @@ use. ParkiWell's interface is designed with them in mind.
 | **With an account** | After you agree, records are also stored in your account, and row-level security limits them to that account. Changes that you make offline are backed up when you reconnect. |
 | **Camera** | Images and body positions are processed on the device and discarded. The recording of an exercise is deleted when its report closes. |
 | **Files** | You can export all records to a backup file. Restoring it adds missing records and does not replace the ones you already have. Backup files and health summaries are not encrypted. |
-| **Other companies** | There are no ads and no advertising or analytics SDKs, and ParkiWell does not sell data. Practice videos play through YouTube. Google MediaPipe, which estimates body position for Motion Coach, sends performance, usage, and device data to Google, never images or video. AI session summaries are off by default and send scores and counts to Anthropic. |
+| **Other companies** | ParkiWell shows no ads of its own, contains no advertising or analytics SDKs, and does not sell data. Practice videos are embedded from YouTube, which may show ads and collect data when a video loads. Google MediaPipe, which estimates body position for Motion Coach, sends performance, usage, and device data to Google, never images or video. AI session summaries are off by default. If you turn them on, ParkiWell sends exercise scores and repetition counts to Anthropic. |
 | **Deletion** | You can delete your account and all records in the app, or delete the account and keep the records on your device. |
 
 Read the full [Privacy Policy](https://parkiwell.com/privacy) and
