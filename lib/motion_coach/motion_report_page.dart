@@ -408,7 +408,7 @@ class _MotionReportPageState extends State<MotionReportPage> {
         _Block(
           title: 'Pace',
           children: <Widget>[
-            Text('Seconds for one repetition', style: text.bodyMedium),
+            Text('Seconds per repetition', style: text.bodyMedium),
             const SizedBox(height: AppSpace.s2),
             MeasureBars(<MeasureBar>[
               MeasureBar(
@@ -425,7 +425,7 @@ class _MotionReportPageState extends State<MotionReportPage> {
             ]),
             if (_findings.phases.length > 1) ...<Widget>[
               const SizedBox(height: AppSpace.s4),
-              Text('Your time in each direction', style: text.bodyMedium),
+              Text('Time in each direction', style: text.bodyMedium),
               const SizedBox(height: AppSpace.s1),
               LabeledValues(<(String, String)>[
                 for (final MeasuredValue phase in _findings.phases)

@@ -262,8 +262,8 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
           ] else
             (
               AppIcons.camera,
-              "Motion Coach can't follow this exercise with the camera, so it "
-                  "won't count repetitions.",
+              "Motion Coach can't track this exercise with the camera, so "
+                  "repetitions won't be counted.",
             ),
         ]),
         gap,
@@ -274,7 +274,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
               if (_history.lastPracticeOf(_exercise.exerciseId)
                   case final last?)
                 GroupedRow(
-                  title: 'Last time',
+                  title: 'Last session',
                   subtitle: [
                     '${counted(last.repetitions, 'repetition')}, '
                         '${sessionTimeLabel(context, last.completedAt)}',
@@ -283,7 +283,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
                 ),
               if (_exercise.isMeasurable) ...[
                 MotionDisclosure.titled(
-                  'What Motion Coach measures and keeps',
+                  'What Motion Coach measures and stores',
                   child: _measured(context),
                 ),
                 GroupedRow(
@@ -352,7 +352,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
       AppIcons.sides,
       switch (_exercise.engineSpec.laterality) {
         ExerciseLaterality.bilateralSync =>
-          'How similar your left and right sides are',
+          'How evenly you move both sides of your body',
         ExerciseLaterality.alternating =>
           'Whether you switch sides with each repetition',
         ExerciseLaterality.none =>

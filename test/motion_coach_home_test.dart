@@ -242,7 +242,7 @@ void main() {
         'Have a stable chair ready.',
         'Place your phone about 8 feet (2.5 meters) away.',
         'Keep your head, hips, and both knees in view.',
-        'What Motion Coach measures and keeps',
+        'What Motion Coach measures and stores',
         'Start with the camera',
         'Practice without the camera',
       ];
@@ -285,7 +285,7 @@ void main() {
       ),
       size: const Size(402, 2000),
     );
-    expect(find.text('Last time'), findsOneWidget);
+    expect(find.text('Last session'), findsOneWidget);
     expect(
       find.textContaining(RegExp('^1 repetition, .*\n${suggestionOf(last)!}')),
       findsOneWidget,
@@ -337,9 +337,9 @@ void main() {
     );
     expect(find.text('Start with the camera'), findsNothing);
     expect(find.text('Analyze a video'), findsNothing);
-    expect(find.text('What Motion Coach measures and keeps'), findsNothing);
+    expect(find.text('What Motion Coach measures and stores'), findsNothing);
     expect(
-      find.textContaining("so it won't count repetitions"),
+      find.textContaining("so repetitions won't be counted"),
       findsOneWidget,
     );
     expect(find.text('Practice without the camera'), findsOneWidget);

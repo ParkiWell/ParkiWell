@@ -130,7 +130,8 @@ class _MotionInstructorClipState extends State<MotionInstructorClip>
             children: <Widget>[
               Semantics(
                 image: true,
-                label: 'An instructor does ${widget.exercise.shortTitle}',
+                label:
+                    '${widget.exercise.shortTitle}, demonstrated by an instructor',
                 child: ColoredBox(
                   color: motionStageBlue,
                   child: AspectRatio(

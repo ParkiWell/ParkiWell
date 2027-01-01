@@ -508,10 +508,14 @@ class MotionSessionView extends StatelessWidget {
     picture: const Icon(AppIcons.camera, size: 96, color: motionFollow),
     title: facts.pausedTooLong ? 'The camera turned off' : 'The camera is off',
     body: facts.pausedTooLong
-        ? "Nobody was in view for 2 minutes. Open the camera when you're ready."
-        : "Open the camera when you're ready.",
+        ? "No one was in view for 2 minutes. Turn on the camera when you're "
+              'ready.'
+        : "Turn on the camera when you're ready.",
     actions: <Widget>[
-      MotionCapsuleButton(label: 'Open the camera', onPressed: actions.resume),
+      MotionCapsuleButton(
+        label: 'Turn on the camera',
+        onPressed: actions.resume,
+      ),
     ],
   );
 

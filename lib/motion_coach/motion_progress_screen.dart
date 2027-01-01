@@ -329,8 +329,8 @@ class _Totals extends StatelessWidget {
   Widget build(BuildContext context) {
     final List<(String, String)> totals = <(String, String)>[
       (counted(history.sessionsThisWeek(), 'session'), 'This week'),
-      (counted(history.entries.length, 'session'), 'In total'),
-      (counted(history.totalRepetitions, 'repetition'), 'In total'),
+      (counted(history.entries.length, 'session'), 'Total'),
+      (counted(history.totalRepetitions, 'repetition'), 'Total'),
     ];
     final TextTheme text = Theme.of(context).textTheme;
     return LayoutBuilder(

@@ -352,7 +352,7 @@ void main() {
       ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await run(tester, 100);
     // Nobody is asked to move before they are in position again.
-    await press(tester, 'Open the camera');
+    await press(tester, 'Turn on the camera');
     expect(find.text('Step 1 of 4'), findsOneWidget);
     await getInPosition(tester);
   });
@@ -370,7 +370,7 @@ void main() {
       ..handleAppLifecycleStateChanged(AppLifecycleState.paused)
       ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await run(tester, 100);
-    await press(tester, 'Open the camera');
+    await press(tester, 'Turn on the camera');
     await getInPosition(tester);
     await raiseHand(tester);
     // They leave the picture during the countdown and come back.
@@ -409,7 +409,7 @@ void main() {
     navigator.pop();
     await run(tester, 1000);
     expect(driver.isInitialized, isFalse);
-    expect(find.text('Open the camera'), findsOneWidget);
+    expect(find.text('Turn on the camera'), findsOneWidget);
   });
 
   testWidgets('the camera turns off when nobody comes into view', (
@@ -422,7 +422,7 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
     await tester.pump();
     expect(driver.disposeCalls, 1);
-    await press(tester, 'Open the camera');
+    await press(tester, 'Turn on the camera');
     await getInPosition(tester);
     // The camera stays on for someone in view.
     for (int second = 0; second < 130; second += 1) {

@@ -342,7 +342,7 @@ class _MotionCoachHomeScreenState extends State<MotionCoachHomeScreen> {
             Text(
               _showsRoutines
                   ? 'A routine has several exercises with rest breaks in '
-                        'between. Motion Coach follows your movements but '
+                        'between. Motion Coach tracks your movements but '
                         "doesn't record a video."
                   : 'With the camera, Motion Coach records a video on your '
                         'device for your report and deletes it when you close '

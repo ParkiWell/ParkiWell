@@ -221,8 +221,8 @@ final class UncomparedRepetition {
   /// not known.
   final String? part;
 
-  String get note =>
-      "Counted. The camera couldn't see ${part ?? 'you'} clearly.";
+  String get note => "This repetition was counted, but the camera couldn't see "
+      "${part ?? 'you'} clearly enough to measure it.";
 
   Map<String, Object?> toJson() => <String, Object?>{
         'index': index,
@@ -445,7 +445,7 @@ const List<(String, String)> _earlierWords = <(String, String)>[
   ("slower than the guide's", 'slower than the demonstration'),
   ("position to the guide's", 'position to the demonstration'),
   ("The guide's took", 'The demonstration took'),
-  ('range of motion than the guide', 'range than the demonstration'),
+  ('range of motion than the guide', 'range than in the demonstration'),
   ('the guide', 'the demonstration'),
   // The demonstration of some exercises was not measured from a person.
   ('the person in the demonstration', 'in the demonstration'),

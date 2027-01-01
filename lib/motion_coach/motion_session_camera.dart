@@ -40,8 +40,7 @@ class MotionProblem {
     if (error is! CameraException) {
       return const MotionProblem(
         "Couldn't start movement tracking",
-        "Motion Coach couldn't get ready to follow your movements. Try again. "
-            "If that doesn't help, close and reopen ParkiWell.",
+        "Try again. If that doesn't help, close and reopen ParkiWell.",
       );
     }
     return switch (error.code) {
@@ -88,7 +87,7 @@ class MotionProblem {
   /// the camera was running.
   static const MotionProblem trackingStopped = MotionProblem(
     'Movement tracking stopped',
-    "Motion Coach can't follow your movements right now. Try again to restart "
+    "Motion Coach can't track your movements right now. Try again to restart "
         'the camera.',
   );
 

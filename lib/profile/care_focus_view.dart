@@ -58,7 +58,7 @@ const String _nextDoseLeads =
 
 /// The saved order in one line: "Speech first, then medications".
 String describePriorities(Priorities priorities) {
-  if (priorities.chosen.isEmpty) return 'Standard order';
+  if (priorities.chosen.isEmpty) return 'Default order';
   final first = priorities.first;
   // Earlier versions stored several areas and did not ask which comes first.
   if (first == null) return 'Choose what to see first';
@@ -79,7 +79,7 @@ String? focusChangeMessage(Priorities before, Priorities now) {
     return null;
   }
   final first = now.first;
-  if (first == null) return 'Home is back in its standard order.';
+  if (first == null) return 'Home screen reset to the default order.';
   return first == before.first
       ? 'Preferences saved.'
       : '${careFocusWords(first).label} will appear near the top of Home.';
@@ -189,7 +189,7 @@ class _FocusChoices extends StatelessWidget {
           const SizedBox(height: AppSpace.section),
           const SectionHeading(
             title: 'Other priorities',
-            description: 'These will come next. You can choose more than one.',
+            description: 'Choose what appears after your first priority.',
           ),
           const SizedBox(height: AppSpace.heading),
           // A tile can go when it is turned off, and the next one takes its
@@ -212,7 +212,7 @@ class _FocusChoices extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.s4),
           TextActionButton(
-            text: 'Use the standard order',
+            text: 'Reset to default order',
             onPressed: () => onChanged(Priorities.none),
           ),
         ],

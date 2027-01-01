@@ -140,7 +140,10 @@ void main() {
         for (final block in describeSummary(read()))
           if (block is SummaryText) block.text,
       ].join(' '),
-      contains('A day without a symptom entry may still have had symptoms.'),
+      contains(
+        'A day without a symptom entry does not necessarily mean there were no '
+        'symptoms.',
+      ),
     );
   });
 

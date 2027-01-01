@@ -30,20 +30,24 @@ String? reasonCodeLabel(String code) => switch (code) {
     'Motion Coach lost track of your movements, so these repetitions '
         "weren't scored.",
   'bilateral_movement_required' =>
-    'This exercise is measured only when both sides move together.',
+    'Motion Coach can only measure this exercise when both sides move '
+        'together.',
   'incomplete_session_tracking' =>
-    "Motion Coach couldn't follow part of the session, so these results are "
+    "Motion Coach couldn't track part of the session, so these results are "
         'approximate.',
   'symmetry_not_applicable' =>
     "This exercise doesn't compare your left and right sides.",
   'no_valid_side_features' =>
     "Motion Coach couldn't compare your left and right sides in this session.",
   'insufficient_reps_for_sequence' =>
-    'It takes at least 3 repetitions to compare the first with the last.',
-  'different_movement' => 'The movement looked like a different exercise.',
+    'Complete at least 3 repetitions to compare how your movement changes '
+        'during the exercise.',
+  'different_movement' =>
+    "Motion Coach detected a movement that didn't match the selected "
+        'exercise.',
   'uncertain_exercise' =>
-    'Some repetitions may have been a different exercise, so these results '
-        'are approximate.',
+    'Some repetitions may not have matched the selected exercise, so these '
+        'results are approximate.',
   'single_rep' =>
     'Only 1 repetition was available for this comparison, so the results may '
         'not reflect your usual movement.',
@@ -118,13 +122,13 @@ String leftOutReason(Map<String, num> evidence, {required int count}) {
       : has('recording_edge')
       ? 'The camera started or stopped during $rest.'
       : has('one_side_only')
-      ? 'Most of the movement in $rest was on one side.'
+      ? '$first ${one ? 'was' : 'were'} performed mostly on one side.'
       : has('too_quick')
       ? '$first ${one ? 'was' : 'were'} too fast to measure.'
       : has('too_slow')
       ? '$first took too long to measure.'
       : has('different_movement')
-      ? '$first looked like a different movement.'
+      ? "$first didn't match the selected exercise."
       : evidence.containsKey('coverage_percent')
       ? 'You were out of view for part of the time.'
       : "The camera couldn't see $rest clearly enough.";

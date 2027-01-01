@@ -735,7 +735,7 @@ class _EditLogScreenState extends State<EditLogScreen> with OpenWorkPage {
           const SizedBox(height: AppSpace.s6),
           LabeledField(
             key: _whenKey,
-            label: 'When',
+            label: 'Date and time',
             isGroup: true,
             child: WhenField(
               suggestion: _original == null

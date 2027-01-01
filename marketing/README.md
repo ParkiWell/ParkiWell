@@ -37,7 +37,8 @@ therefore needs no new render.
 
 ```
 marketing/
-├── generate.py             the command that makes everything
+├── generate.py             the command that makes everything for the store
+├── readme.py               makes the pictures of the project README
 ├── campaign/
 │   ├── iphone.toml         copy, layout, colors, and paths
 │   ├── ipad.toml           the places and sizes that differ on iPad
@@ -84,6 +85,10 @@ an M4 Pro.
 If the app changed and the design did not, these commands are still all you
 need. Look at `previews/` afterwards, because a changed screen can move the part
 that a card shows. The `crop` of a card in `iphone.toml` sets that part.
+
+`python marketing/readme.py` makes the pictures of the project README from the
+finished panels and from the captures in `raw/readme/`. It does not make
+`readme/mark.webp`, the upright logo at the top.
 
 Before you archive the app in Xcode, build it with `flutter build ios`. Xcode
 otherwise still uses `tool/store_shots.dart`, the last target that Flutter built.

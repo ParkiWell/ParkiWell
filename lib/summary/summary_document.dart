@@ -81,8 +81,8 @@ class _Words {
     );
     if (summary.mayBeIncomplete) {
       yield const SummaryText.note(
-        'It covers the records available on this device. Some records may be '
-        'missing.',
+        'It includes only the records available on this device, so some '
+        'records may be missing.',
       );
     }
     if (summary.isEmpty) {
@@ -149,12 +149,13 @@ class _Words {
     yield SummaryFigures(rows);
     final gaps = [
       if (symptomDays != null && symptomDays < summary.period.days)
-        'a day without a symptom entry may still have had symptoms',
+        'A day without a symptom entry does not necessarily mean there were no '
+            'symptoms.',
       if ((unrecorded ?? 0) > 0)
-        'a dose without a record may still have been taken',
+        'A dose without a record may still have been taken.',
     ];
     if (gaps.isNotEmpty) {
-      yield SummaryText.note('${sentence(gaps.join(', and '))}.');
+      yield SummaryText.note(gaps.join(' '));
     }
   }
 
@@ -240,9 +241,9 @@ class _Words {
     if (undated > 0) {
       yield SummaryText.note(
         undated == 1
-            ? '1 entry without a readable date is not included.'
-            : '${_number(undated)} entries without a readable date are not '
-                  'included.',
+            ? '1 entry was excluded because its date could not be read.'
+            : '${_number(undated)} entries were excluded because their dates '
+                  'could not be read.',
       );
     }
     if (countsByMonth(summary.period)) {
@@ -261,12 +262,12 @@ class _Words {
     yield SummaryText.note(
       [
         isRated
-            ? 'Each mark is one entry. Days without a mark have no entry for '
+            ? 'Each mark represents one entry. Days without a mark have no entry for '
                   'that symptom.'
-            : 'Each mark is one rated entry. Days without a mark have no '
+            : 'Each mark represents one rated entry. Days without a mark have no '
                   'rated entry for that symptom.',
         if (found.isPartial)
-          'The charts show the $mostPlots symptoms with the most entries.',
+          'Charts show the $mostPlots most frequently logged symptoms.',
       ].join(' '),
     );
     yield found.plots;
@@ -361,7 +362,7 @@ class _Words {
     for (final (applies, note) in [
       (
         true,
-        '"Not recorded" means that ParkiWell has no entry for a scheduled '
+        '"Not recorded" means that ParkiWell has no record for a scheduled '
             'dose. It does not mean that the dose was missed.',
       ),
       (
@@ -393,8 +394,8 @@ class _Words {
               ),
             ) ??
             false,
-        'A medication without a recorded dose in this period is not listed '
-            'or counted here.',
+        'Medications without a recorded dose in this period are not '
+            'included in these totals.',
       ),
     ]) {
       if (applies) yield SummaryText.note(note);
@@ -475,8 +476,8 @@ class _Words {
       ],
     );
     yield const SummaryText.note(
-      "These measurements come from the camera of the person's phone. The range "
-      'of motion is the median of all measured repetitions.',
+      'Motion Coach estimates these measurements from phone camera images. The '
+      'range of motion is the median of all measured repetitions.',
     );
     yield const SummaryText.note(
       'The results describe individual exercise sessions and are not a clinical '
@@ -485,11 +486,11 @@ class _Words {
     if (leftOut > 0) {
       yield SummaryText.note(
         leftOut == 1
-            ? 'The range of motion leaves out 1 result, because an earlier '
-                  'version of Motion Coach measured it differently.'
-            : 'The range of motion leaves out ${_number(leftOut)} results, '
-                  'because an earlier version of Motion Coach measured them '
-                  'differently.',
+            ? 'One session was excluded from the range-of-motion results '
+                  'because it used an earlier measurement method.'
+            : '${_number(leftOut)} sessions were excluded from the '
+                  'range-of-motion results because they used an earlier '
+                  'measurement method.',
       );
     }
     if (!summary.listsEntries) {
@@ -501,20 +502,20 @@ class _Words {
     yield const SummaryHeading('Range of motion by session', level: 3);
     yield SummaryText.note(
       [
-        'Each mark is one session. Sessions with fewer than 3 measured '
+        'Each mark represents one session. Sessions with fewer than 3 measured '
             'repetitions are not shown. Measurements can vary with the camera '
             'position and from day to day, so a difference does not necessarily '
             'reflect a change in ability.',
         if (found.isPartial)
-          'The charts show the $mostPlots exercises with the most results.',
+          'Charts show the $mostPlots exercises with the most recorded '
+              'results.',
       ].join(' '),
     );
     yield found.plots;
   }
 
   static const SummaryText _savedVideos = SummaryText.note(
-    'A result from a saved video is counted on the day when the video was added '
-    'to ParkiWell.',
+    'Video analysis results are dated when the video was added to ParkiWell.',
   );
 
   /// The median of [ranges], such as "45°".
@@ -544,8 +545,8 @@ class _Words {
       yield SummaryText(
         '${_number(leftOut.length)} older '
         '${leftOut.length == 1 ? 'note' : 'notes'} with emoji or in another '
-        'script ${leftOut.length == 1 ? 'is' : 'are'} left out, because the '
-        'file would be too large.',
+        'script ${leftOut.length == 1 ? 'was' : 'were'} excluded to limit the '
+        'size of the file.',
       );
     }
     for (final (month, items) in _byMonth(entries, (entry) => entry.at)) {
@@ -808,10 +809,7 @@ class _Words {
       );
     }
     if (items.any((item) => !item.isDateKnown)) {
-      yield const SummaryText.note(
-        'For a saved video, the date and time show when it was added to '
-        'ParkiWell.',
-      );
+      yield _savedVideos;
     }
   }
 

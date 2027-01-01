@@ -88,7 +88,7 @@ void main() {
       (none, of(symptoms), 'Symptoms will appear near the top of Home.'),
       (none, of(medications), 'Medications will appear near the top of Home.'),
       (of(speech), of(symptoms), 'Symptoms will appear near the top of Home.'),
-      (of(speech), none, 'Home is back in its standard order.'),
+      (of(speech), none, 'Home screen reset to the default order.'),
       (of(movement), of(movement, {symptoms}), 'Preferences saved.'),
       (of(medications), of(medications, {speech}), 'Preferences saved.'),
       (of(speech), of(speech), null),
@@ -147,12 +147,15 @@ void main() {
     expect(store.first, CareFocus.movement);
     expect(store.selected, {CareFocus.movement, CareFocus.symptoms});
 
-    await choose(tester, 'Use the standard order');
+    await choose(tester, 'Reset to default order');
     expect(store.first, isNull);
     expect(store.selected, isEmpty);
-    expect(find.text('Use the standard order'), findsNothing);
+    expect(find.text('Reset to default order'), findsNothing);
     await choose(tester, 'Done');
-    expect(find.text('Home is back in its standard order.'), findsOneWidget);
+    expect(
+      find.text('Home screen reset to the default order.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('several stored areas without a first one stay chosen', (
