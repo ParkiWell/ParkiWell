@@ -215,7 +215,7 @@ class _MotionRoutineResultsScreenState
             ],
             if (compared != null || record.strengths.isNotEmpty) ...<Widget>[
               gap,
-              const SectionHeading(title: 'How it went'),
+              const SectionHeading(title: 'Overview'),
               const SizedBox(height: AppSpace.heading),
               IconLines(<Fact>[
                 if (compared != null) (AppIcons.trend, compared),

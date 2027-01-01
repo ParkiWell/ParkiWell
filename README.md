@@ -4,7 +4,7 @@
 
 # ParkiWell
 
-**Medications, symptoms, movement, and speech in one place,<br>for people living with Parkinson's.**
+**Medication and symptom tracking, real-time exercise feedback, and guided speech practice<br>for people living with Parkinson's.**
 
 [Website](https://parkiwell.com) · [Motion Coach](#motion-coach) · [Health records](#health-records) · [Privacy](#data-and-privacy) · [Run it locally](#run-it-locally)
 
@@ -15,8 +15,8 @@
 </p>
 
 ParkiWell helps you keep track of medications and symptoms, exercise with
-feedback from your phone's camera, and bring a clear summary to your next
-appointment. It works offline and does not need an account.
+feedback from your phone's camera, and prepare a clear summary for your next
+appointment. It works offline and does not require an account.
 
 ParkiWell is in development for iPhone and Android and is not in the app stores
 yet.
@@ -37,10 +37,10 @@ moved compared with the demonstration and with your earlier sessions. It ends
 with one suggestion for next time, and you can watch any repetition beside the
 demonstration.
 
-There are 17 seated and standing exercises and four routines. The camera can
-follow 14 of the exercises, and you can do all of them without it. Images are
-processed on the phone and are not uploaded. Motion Coach is not a medical
-assessment.
+The library has 17 seated and standing exercises and four routines. Motion Coach
+provides camera-based feedback for 14 of the 17 exercises. All 17 can also be
+practiced without the camera. Camera images are processed on the phone and are
+never uploaded. Motion Coach is not a medical assessment.
 
 ## Health records
 
@@ -58,10 +58,10 @@ names on the lock screen.
 
 ### Symptoms
 
-Log one or several symptoms at once, rate their severity, and add a note. You can
-also add symptoms of your own. Trends show how often you logged each symptom and
-how its severity varied, compared with the period before. The app does not draw
-medical conclusions from them.
+Log multiple symptoms at once, rate their severity, and add a note. You can also
+add custom symptoms. Trends show how often you logged each symptom and how its
+severity varied, alongside the previous period. ParkiWell does not draw medical
+conclusions from them.
 
 ### Health summary
 
@@ -77,28 +77,31 @@ also log other activities, such as a walk or an exercise class.
 
 ### Community
 
-Read, post, and comment with an account. Resources, support groups, and urgent
-help are open to everyone.
+With an account, you can read posts, ask questions, and share your experience
+with other members. Resources, support groups, and crisis lines are available
+without one.
 
 ## Designed for Parkinson's
 
-Tremor, slow movement, and low contrast sensitivity can make a phone hard to use.
-ParkiWell takes them into account on every screen.
+Tremor, slowness, and reduced contrast sensitivity can make a phone difficult to
+use. ParkiWell's interface is designed with them in mind.
 
 <p align="center">
   <img src="marketing/readme/setup.webp" alt="The welcome screen, the choice of what to see first on Home, Home with very large text, and Home in dark mode." width="100%">
 </p>
 
-- **Large controls.** Buttons have generous space around them. Anything that you
-  can drag also has buttons that do the same.
-- **Room for mistakes.** An accidental second tap on a new screen is ignored.
-  You can undo a recorded dose, and deleting your data takes more than one tap.
-- **Text at any size.** Layouts change for the largest text sizes, so the main
-  action stays within reach.
-- **Your phone's settings.** ParkiWell follows dark mode, Bold Text, Increase
-  Contrast, and Reduce Motion, and has labels for VoiceOver and TalkBack.
-- **A short setup.** Three screens lead to Home, where you decide what comes
-  first. You can add everything else later.
+- **Large touch targets.** Buttons are large and well spaced. Controls that
+  support dragging also provide button alternatives.
+- **Undo and confirmations.** You can undo a recorded dose, and deleting your
+  data requires confirmation. Accidental double taps are ignored when a new
+  screen opens.
+- **Large text.** Layouts adapt to the largest text sizes and keep the main
+  action within reach.
+- **System accessibility settings.** ParkiWell supports dark mode, Bold Text,
+  Increase Contrast, and Reduce Motion, and provides labels for VoiceOver and
+  TalkBack.
+- **Quick setup.** Setup takes three short screens. You choose what appears first
+  on Home and can add everything else later.
 
 ## Data and privacy
 
@@ -108,7 +111,7 @@ ParkiWell takes them into account on every screen.
 | **With an account** | After you agree, records are also stored in your account, and row-level security limits them to that account. Changes that you make offline are backed up when you reconnect. |
 | **Camera** | Images and body positions are processed on the device and discarded. The recording of an exercise is deleted when its report closes. |
 | **Files** | You can export all records to a backup file. Restoring it adds missing records and does not replace the ones you already have. Backup files and health summaries are not encrypted. |
-| **Other companies** | There are no ads and no advertising or analytics SDKs, and ParkiWell does not sell data. Practice videos play through YouTube. Motion Coach's body position software sends performance, usage, and device data to Google, never images or video. AI session summaries are off by default and send scores and counts to Anthropic. |
+| **Other companies** | There are no ads and no advertising or analytics SDKs, and ParkiWell does not sell data. Practice videos play through YouTube. Google MediaPipe, which estimates body position for Motion Coach, sends performance, usage, and device data to Google, never images or video. AI session summaries are off by default and send scores and counts to Anthropic. |
 | **Deletion** | You can delete your account and all records in the app, or delete the account and keep the records on your device. |
 
 Read the full [Privacy Policy](https://parkiwell.com/privacy) and
@@ -121,15 +124,15 @@ ParkiWell is a Flutter app for iOS 15 and Android 7 or later.
 
 | Part | What it does | Where |
 |---|---|---|
-| App | Screens, state, and encrypted storage on the device | [`lib/`](lib) |
-| Body tracking | MediaPipe finds the joints in each camera image on the phone | [`ios/Runner/`](ios/Runner), [`android/app/`](android/app) |
-| Motion engine | Counts repetitions, measures the movement, and writes the report. Pure Dart without a camera, network, or storage | [`packages/motion_engine/`](packages/motion_engine) |
-| Backend | Optional accounts, sync, and community on Supabase. Row-level security separates the accounts | [`supabase/`](supabase) |
+| App | User interface, state management, and encrypted local storage | [`lib/`](lib) |
+| Body tracking | MediaPipe estimates body landmarks from camera frames on the device | [`ios/Runner/`](ios/Runner), [`android/app/`](android/app) |
+| Motion engine | Counts repetitions, analyzes movement, and generates exercise results. Implemented in pure Dart, independently of camera, networking, and storage APIs | [`packages/motion_engine/`](packages/motion_engine) |
+| Backend | Optional accounts, sync, and community features on Supabase, with row-level security on user data | [`supabase/`](supabase) |
 
 ## Run it locally
 
-You need Flutter 3.44.0, and Xcode or Android Studio. No account or backend is
-necessary.
+You need Flutter 3.44.0 and either Xcode or Android Studio. The app runs without
+an account or backend.
 
 ```bash
 git clone https://github.com/ParkiWell/ParkiWell.git
@@ -139,9 +142,9 @@ flutter run -t tool/demo_app.dart   # with five weeks of sample records
 flutter run                         # with an empty app
 ```
 
-- [Local setup](docs/SETUP.md) lists the requirements for iOS and Android.
-- [Backend setup](docs/BACKEND_SETUP.md) adds sign-in, sync, and community.
-- [Contributing](CONTRIBUTING.md) explains the code, the checks, and pull
+- [Local setup](docs/SETUP.md) covers the iOS and Android requirements.
+- [Backend setup](docs/BACKEND_SETUP.md) covers sign-in, sync, and community.
+- [Contributing](CONTRIBUTING.md) covers code structure, checks, and pull
   requests.
 
 ## Medical disclaimer
@@ -152,10 +155,11 @@ consult your care team about your health.
 
 ## License and credits
 
-The source code is available to read under the
-[ParkiWell Source-Available License](LICENSE). It is not an open source license.
+The source code is published under the
+[ParkiWell Source-Available License](LICENSE), which is not an open source
+license.
 
 The instructor videos in Motion Coach are from the National Institute on Aging,
-NIH. Practice videos belong to their creators, who are listed in
+NIH. Practice videos belong to their respective creators, listed in
 [therapy video sources](docs/CONTENT_SOURCES.md). The typeface is Nunito Sans,
 under the [SIL Open Font License](assets/fonts/NunitoSans-OFL.txt).

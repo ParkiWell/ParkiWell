@@ -414,7 +414,7 @@ class _MotionReportScreenState extends State<MotionReportScreen>
           "This device can't play the video, so there's no side-by-side "
               'comparison.',
         if (state.video?.otherPeopleVisible ?? false)
-          'Someone else appeared in the video. Motion Coach followed the '
+          'Someone else appeared in the video. Motion Coach tracked the '
               'person who was most visible for the longest time.',
         if (state.video?.trimmed ?? false)
           'Motion Coach analyzed only the first '

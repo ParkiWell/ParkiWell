@@ -268,7 +268,7 @@ void main() {
 
   testWidgets('a changed order of Home shows at once', (tester) async {
     await pump(tester, profile());
-    expect(find.text('Standard order'), findsOneWidget);
+    expect(find.text('Default order'), findsOneWidget);
     await tester.tap(find.text('Home screen'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Speech'));

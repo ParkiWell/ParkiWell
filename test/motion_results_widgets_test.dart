@@ -288,7 +288,7 @@ void main() {
         await history.add(_record(daysAgo: day));
       }
       await show(tester, _record(cues: 2), history: history);
-      expect(find.text('How it went'), findsOneWidget);
+      expect(find.text('Overview'), findsOneWidget);
       expect(
         find.text(
           'Your range of motion was about the same as in your last 3 sessions '

@@ -403,7 +403,9 @@ class _SummaryPreviewScreenState extends State<SummaryPreviewScreen> {
       if (widget.summary.name != null) 'your name',
       if (widget.summary.schedules != null) 'the medication list',
     ]);
-    return missing.isEmpty ? null : 'The same records, without $missing.';
+    return missing.isEmpty
+        ? null
+        : 'Includes the same records, without $missing.';
   }
 
   String? _describePages() {

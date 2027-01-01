@@ -1276,7 +1276,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('How it went'), findsNothing);
+      expect(find.text('Overview'), findsNothing);
       expect(find.text('Save or share video'), findsOneWidget);
       // The stored form keeps the count and the reason.
       final MotionSessionRecord stored = MotionSessionRecord.fromJson(
