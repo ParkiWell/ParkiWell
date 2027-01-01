@@ -4,7 +4,7 @@ Effective and last updated: December 31, 2026.
 
 ## 1. Agreement to these Terms
 
-These Terms of Service ("Terms") are a contract between you and ParkiWell ("ParkiWell," "we," "us," or "our"), based in California. They cover the ParkiWell mobile app, its community, and the parkiwell.com website (together, the "Service").
+These Terms of Service ("Terms") are a contract between you and Parkiwell Inc., a California nonprofit public benefit corporation ("ParkiWell," "we," "us," or "our"). They cover the ParkiWell mobile app, its community, and the parkiwell.com website (together, the "Service").
 
 You accept these Terms when you select the box that says you agree to them and continue. If you do not agree, do not use the Service.
 
@@ -205,6 +205,6 @@ If you got the app from the Apple App Store, these terms also apply:
 
 ## 23. Contact
 
-ParkiWell, California, United States
+Parkiwell Inc., California, United States
 
 Email: support@parkiwell.com

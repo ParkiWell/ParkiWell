@@ -4,7 +4,7 @@ Effective and last updated: December 31, 2026.
 
 ## 1. About this policy
 
-This Privacy Policy explains how ParkiWell collects, uses, shares, and protects information through its app and the parkiwell.com website. It also explains your privacy rights and how to exercise them. In this policy, "ParkiWell," "we," "us," and "our" mean the operator of ParkiWell, based in California, which is responsible for this information. For privacy questions and requests, write to support@parkiwell.com.
+This Privacy Policy explains how ParkiWell collects, uses, shares, and protects information through its app and the parkiwell.com website. It also explains your privacy rights and how to exercise them. In this policy, "ParkiWell," "we," "us," and "our" mean Parkiwell Inc., a California nonprofit public benefit corporation, which is responsible for this information. For privacy questions and requests, write to support@parkiwell.com.
 
 Separate policies describe consumer health data and the related rights under the laws of Washington and Nevada: the [Washington Consumer Health Data Privacy Policy](WASHINGTON_HEALTH_DATA_POLICY.md) and the [Nevada Consumer Health Data Privacy Policy](NEVADA_HEALTH_DATA_POLICY.md). Section 1 of each policy explains who is covered.
 
@@ -218,6 +218,6 @@ We will change the date at the top when we update this policy. If a change is ma
 
 ## 16. Contact
 
-ParkiWell, California, United States
+Parkiwell Inc., California, United States
 
 Email: support@parkiwell.com
