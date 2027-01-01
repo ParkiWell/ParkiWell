@@ -53,27 +53,23 @@ keystore, Apple signing) are listed in `docs/SETUP.md`.
 
 ## Branch Strategy
 
-We use a simplified Git Flow:
+Two branches are permanent:
 
-- `main` - Production-ready code
-- `staging` - Pre-production testing
-- `develop` - Development integration branch
-- `feature/*` - New features
-- `bugfix/*` - Bug fixes
-- `hotfix/*` - Production hotfixes
+- `main` has the released code. Releases are tags on `main`.
+- `develop` has the work for the next release. Every merge produces an Android
+  test build.
+
+Your own branch starts from `develop` and goes back into it with a pull request.
+Use `feat/...` for a feature and `fix/...` for a bug fix.
+[docs/BRANCHING_AND_CI.md](docs/BRANCHING_AND_CI.md) describes releases, urgent
+fixes, and the workflows.
 
 ### Creating a Branch
 
 ```bash
-# For features
 git checkout develop
 git pull upstream develop
-git checkout -b feature/your-feature-name
-
-# For bug fixes
-git checkout develop
-git pull upstream develop
-git checkout -b bugfix/issue-description
+git checkout -b feat/your-feature-name
 ```
 
 ## Code Standards
