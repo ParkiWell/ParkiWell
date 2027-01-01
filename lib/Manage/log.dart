@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
 
+import '../services/saved_symptom.dart';
 import '../services/symptom_trend.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import '../widgets/adaptive_layout.dart';
+import '../utils/date_words.dart';
 import '../widgets/app_page.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/modern_button.dart';
-import 'day_words.dart';
+import '../widgets/updates_while_shown.dart';
 import 'health_records.dart';
 import 'record_filter.dart';
-import 'record_summary.dart';
-import 'saved_symptom.dart';
-import 'symptom_row.dart';
+import 'symptom_moment.dart';
+import 'symptom_shortcuts.dart' show openSymptomForm;
 
-/// Every saved symptom, newest first, grouped by day. The list can be limited
-/// to one symptom, to a period, or to both.
+/// Every saved symptom, newest first, grouped by day and time. The list can be
+/// limited to one symptom, to a period, or to both.
 class LogScreen extends StatefulWidget {
   const LogScreen({super.key});
 
@@ -23,14 +23,15 @@ class LogScreen extends StatefulWidget {
   State<LogScreen> createState() => _LogScreenState();
 }
 
-class _LogScreenState extends State<LogScreen> with HealthRecordsListener {
+class _LogScreenState extends State<LogScreen>
+    with UpdatesWhileShown, HealthRecordsListener {
   List<SavedSymptom> _entries = const [];
 
   /// How many entries pass the filters.
   int _count = 0;
 
-  /// Day headings and entries in one flat list, so the page builds only the
-  /// rows on screen however long the history is.
+  /// Day headings and times in one flat list, so the page builds only what is on
+  /// screen however long the history is.
   List<Object> _items = const [];
 
   /// Null shows every symptom.
@@ -43,9 +44,9 @@ class _LogScreenState extends State<LogScreen> with HealthRecordsListener {
 
   @override
   void readRecords() {
-    _entries = SavedSymptom.readAll(singleton);
+    _entries = singleton.readSymptoms();
     // Deleting the last entry of a symptom also removes it from the filter.
-    if (!_entries.any((entry) => entry.title == _symptom)) _symptom = null;
+    if (!_entries.any((entry) => entry.countedAs == _symptom)) _symptom = null;
     _applyFilters();
   }
 
@@ -53,7 +54,7 @@ class _LogScreenState extends State<LogScreen> with HealthRecordsListener {
     final from = _range?.startAt(DateTime.now());
     final shown = [
       for (final entry in _entries)
-        if ((_symptom == null || entry.title == _symptom) &&
+        if ((_symptom == null || entry.countedAs == _symptom) &&
             (from == null || !(entry.at?.isBefore(from) ?? true)))
           entry,
     ];
@@ -64,7 +65,7 @@ class _LogScreenState extends State<LogScreen> with HealthRecordsListener {
           group.day,
           isFirst: identical(group.entries.first, shown.first),
         ),
-        ...group.entries,
+        ...groupByTime(group.entries),
       ],
     ];
   }
@@ -72,16 +73,17 @@ class _LogScreenState extends State<LogScreen> with HealthRecordsListener {
   Future<void> _chooseSymptom() async {
     final counts = <String, int>{};
     for (final entry in _entries) {
-      counts[entry.title] = (counts[entry.title] ?? 0) + 1;
+      counts[entry.countedAs] = (counts[entry.countedAs] ?? 0) + 1;
     }
     final names = counts.keys.toList()
       ..sort((a, b) {
+        if (a == otherNotes || b == otherNotes) return a == otherNotes ? 1 : -1;
         final byCount = counts[b]!.compareTo(counts[a]!);
         return byCount != 0 ? byCount : a.compareTo(b);
       });
     final chosen = await showFilterSheet<String?>(
       context,
-      title: 'Filter by symptom',
+      title: 'Symptom',
       selected: _symptom,
       options: [
         FilterOption(null, 'All symptoms', detail: entryCount(_entries.length)),
@@ -99,7 +101,7 @@ class _LogScreenState extends State<LogScreen> with HealthRecordsListener {
   Future<void> _chooseRange() async {
     final chosen = await showFilterSheet<TrendRange?>(
       context,
-      title: 'Filter by period',
+      title: 'Time period',
       selected: _range,
       options: [
         const FilterOption(null, 'All time'),
@@ -124,17 +126,16 @@ class _LogScreenState extends State<LogScreen> with HealthRecordsListener {
     return AppPage(
       title: 'Symptom history',
       dock: ModernButton(
-        text: 'Log a symptom',
+        text: 'Log symptoms',
         icon: AppIcons.add,
         // The history stays under the form, so saving returns here.
-        onPressed: () => Navigator.of(context).pushNamed('/editLogScreen'),
+        onPressed: () => openSymptomForm(context),
       ),
       // AppPage reports the extent of its bars through MediaQuery, so the
       // padding needs a context below the page.
       body: Builder(
         builder: (context) => _entries.isEmpty
-            ? SingleChildScrollView(
-                padding: pagePadding(context),
+            ? PageScroll(
                 child: const EmptyState(
                   title: 'No symptom entries yet',
                   body: 'Log a symptom to start building your history.',
@@ -146,17 +147,17 @@ class _LogScreenState extends State<LogScreen> with HealthRecordsListener {
   }
 
   Widget _buildList(BuildContext context) {
-    return ListView.builder(
-      padding: pagePadding(context),
+    return PageScroll.builder(
       itemCount: _items.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) {
           return _buildHeader(context);
         }
         return switch (_items[index - 1]) {
-          final SavedSymptom entry => SymptomRow(
-            key: ValueKey(entry.id),
-            entry: entry,
+          final SymptomMoment moment => Padding(
+            key: ValueKey(moment.entries.first.id),
+            padding: const EdgeInsets.only(top: AppSpace.s2),
+            child: SymptomMomentCard(moment),
           ),
           final heading => heading as Widget,
         };
@@ -168,57 +169,34 @@ class _LogScreenState extends State<LogScreen> with HealthRecordsListener {
     final symptom = FilterField(
       label: 'Symptom',
       value: _symptom ?? 'All symptoms',
+      isActive: _symptom != null,
       onTap: _chooseSymptom,
     );
     final period = FilterField(
-      label: 'Period',
+      label: 'Time period',
       value: _range?.title ?? 'All time',
+      isActive: _range != null,
       onTap: _chooseRange,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (usesLargeText(context)) ...[
-          symptom,
-          const SizedBox(height: AppSpace.s3),
-          period,
-        ] else
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: symptom),
-                const SizedBox(width: AppSpace.s3),
-                Expanded(child: period),
-              ],
-            ),
-          ),
+        FilterBar(first: symptom, second: period, dropsLabels: true),
         const SizedBox(height: AppSpace.s2),
-        AdaptiveRow(
-          stackedGap: 0,
-          trailing: TextActionButton(
-            text: 'Share a summary',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => RecordSummaryScreen(
-                  range: _range ?? TrendRange.threeMonths,
-                ),
-              ),
-            ),
-          ),
-          child: Semantics(
-            liveRegion: true,
-            child: Text(
-              _count == 1 ? '1 symptom entry' : '$_count symptom entries',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ),
-        ),
-        if (_count == 0 && _isFiltered) ...[
-          const SizedBox(height: AppSpace.s4),
+        if (_count > 0)
+          FilteredCount(
+            _isFiltered
+                ? entryCount(_count)
+                : _count == 1
+                ? '1 symptom entry'
+                : '$_count symptom entries',
+            onClear: _isFiltered ? _clearFilters : null,
+          )
+        else ...[
+          const SizedBox(height: AppSpace.s2),
           EmptyState(
             title: 'No matching entries',
-            body: 'No symptom entries match the selected symptom and period.',
+            body: 'No entries for this symptom and time period.',
             actionLabel: 'Clear filters',
             onAction: _clearFilters,
             isPrimary: false,

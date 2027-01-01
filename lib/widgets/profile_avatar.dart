@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import '../services/app_logger.dart';
 import '../singleton.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/orphaned_recording_sweep.dart';
 import '../utils/profile_image_store.dart';
 
 /// True when the person chose a photo of their own.
@@ -116,6 +118,9 @@ Future<PhotoChange> pickProfilePhoto() async {
   } catch (error, stackTrace) {
     AppLogger().warning('Unable to change profile photo', error, stackTrace);
     return PhotoChange.failed;
+  } finally {
+    // The picker leaves its copies of the photo behind.
+    unawaited(sweepOrphanedRecordings().catchError((_) => 0));
   }
 }
 

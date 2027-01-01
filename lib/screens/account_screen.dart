@@ -15,39 +15,30 @@ import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
-import '../widgets/app_page.dart' show kTopFadeExtent;
+import '../widgets/app_page.dart';
 import '../widgets/labeled_field.dart';
-import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
 import '../widgets/status_card.dart';
 import 'password_reset_sheet.dart';
 
 /// Creates an account or signs in to one.
 ///
-/// Setup, Settings, and Community open this screen. A person who already
+/// Setup, Profile, and Community open this screen. A person who already
 /// uses ParkiWell without an account keeps their records: they upload once
 /// the account exists.
 class AccountScreen extends StatefulWidget {
   final bool startInSignIn;
-
-  /// The name given during setup. Null uses the saved profile name.
-  final String? displayName;
 
   /// Runs after a successful sign-in or sign-up. Null pops the route with
   /// the result true.
   final VoidCallback? onComplete;
   final VoidCallback? onBack;
 
-  /// False when the host already paints a backdrop behind this screen.
-  final bool paintCanvas;
-
   const AccountScreen({
     super.key,
     this.startInSignIn = false,
-    this.displayName,
     this.onComplete,
     this.onBack,
-    this.paintCanvas = true,
   });
 
   static int _openCount = 0;
@@ -174,11 +165,9 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
-  /// The name to store with a new account: the one given in setup, the
-  /// saved one, or the one the sign-in provider reports.
+  /// The name to store with a new account: the saved one, or the one the
+  /// sign-in provider reports.
   String _accountName(CloudAuthProfile profile) {
-    final given = widget.displayName?.trim() ?? '';
-    if (given.isNotEmpty) return given;
     if (singleton.hasPersonalName) return singleton.name;
     final provided = profile.fullName?.trim() ?? '';
     if (provided.isNotEmpty) return provided;
@@ -268,9 +257,7 @@ class _AccountScreenState extends State<AccountScreen> {
       _passwordError = switch (password.length) {
         < 8 when _isSignUp => 'Use at least 8 characters.',
         0 => 'Enter your password.',
-        < 6 =>
-          'Your password is at least 6 characters long. Check it and try '
-              'again.',
+        < 6 => 'This password is too short. Check it and try again.',
         _ => null,
       };
       _notice = null;
@@ -370,7 +357,7 @@ class _AccountScreenState extends State<AccountScreen> {
       // it does not say so.
       showAppMessage(
         context,
-        'If $email still needs to be verified, a new email is on its way.',
+        "If $email still needs to be confirmed, you'll receive a new email.",
       );
     } else {
       final message = AuthMessage.emailNotSent(_cloud.lastAuthFailure);
@@ -427,58 +414,19 @@ class _AccountScreenState extends State<AccountScreen> {
           defaultTargetPlatform == TargetPlatform.macOS);
 
   @override
-  Widget build(BuildContext context) {
-    final page = Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        bottom: false,
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final side = math.max(
-              AppSpace.gutter,
-              (box.maxWidth - _maxWidth) / 2,
-            );
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // The way back stays in view above a long form.
-                Padding(
-                  padding: EdgeInsets.fromLTRB(side, AppSpace.s2, side, 0),
-                  child: GlassIconButton(
-                    icon: AppIcons.back,
-                    tooltip: 'Go back',
-                    onPressed:
-                        widget.onBack ?? () => Navigator.of(context).maybePop(),
-                  ),
-                ),
-                Expanded(
-                  child: EdgeFade(
-                    top: kTopFadeExtent,
-                    topLength: kTopFadeExtent,
-                    child: LayoutBuilder(
-                      builder: (context, view) => SingleChildScrollView(
-                        padding: EdgeInsets.fromLTRB(
-                          side,
-                          AppSpace.s6,
-                          side,
-                          MediaQuery.paddingOf(context).bottom +
-                              AppSpace.section,
-                        ),
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        child: _buildContent(context, view.maxHeight),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
+  Widget build(BuildContext context) => AppPage(
+    title: _isSignUp ? 'Create an account' : 'Sign in',
+    onBack: widget.onBack,
+    body: ContentColumn(
+      maxWidth: _maxWidth + AppSpace.gutter * 2,
+      child: LayoutBuilder(
+        builder: (context, view) => PageScroll(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          child: _buildContent(context, view.maxHeight),
         ),
       ),
-    );
-    return widget.paintCanvas ? AmbientCanvas(child: page) : page;
-  }
+    ),
+  );
 
   Widget _buildContent(BuildContext context, double viewHeight) {
     final colors = context.colors;
@@ -488,21 +436,12 @@ class _AccountScreenState extends State<AccountScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          header: true,
-          child: Text(
-            _isSignUp ? 'Create an account' : 'Welcome back',
-            style: textTheme.headlineLarge,
-          ),
-        ),
-        const SizedBox(height: AppSpace.s2),
         Text(
           _isSignUp
-              ? 'Back up your health records and participate in the '
-                    'community. Any records already on this device will be '
-                    'transferred to your account.'
-              : 'Sign in to access your backed-up records. Any records already '
-                    'on this device will be added to your account.',
+              ? 'Back up your health records and join the community. Any '
+                    'records already on this device will be backed up too.'
+              : 'Sign in to see your backed-up records. Any records already on '
+                    'this device will be added to your account.',
           style: textTheme.bodyLarge?.copyWith(color: colors.textSecondary),
         ),
         const SizedBox(height: AppSpace.s6),
@@ -517,9 +456,9 @@ class _AccountScreenState extends State<AccountScreen> {
             icon: AppIcons.cloudOff,
             title: "Accounts aren't available",
             lines: [
-              'This version of ParkiWell does not support accounts. You can '
-                  'use everything except the community, and your records are '
-                  'stored on this device.',
+              "This version of ParkiWell doesn't support accounts. Your "
+                  'records are stored on this device, and you can use '
+                  'everything except online backup and community posts.',
             ],
           )
         else if (!_hasConsent) ...[
@@ -527,7 +466,9 @@ class _AccountScreenState extends State<AccountScreen> {
             const StatusCard(
               tone: StatusTone.done,
               title: 'One more step',
-              lines: ['Read this and agree to finish signing in.'],
+              lines: [
+                'Review the information below and agree to finish signing in.',
+              ],
               isLive: true,
             ),
             const SizedBox(height: AppSpace.s6),
@@ -674,7 +615,7 @@ class _AccountScreenState extends State<AccountScreen> {
     lines: [AuthMessage.linkExpired.detail],
     actions: [
       ModernButton(
-        text: 'Send a new verification link',
+        text: 'Send a new confirmation link',
         isOutlined: true,
         onPressed: _requestVerificationLink,
       ),
@@ -695,9 +636,9 @@ class _AccountScreenState extends State<AccountScreen> {
         title: 'Check your email',
         lines: [
           _isSignUp
-              ? 'If $email is new to ParkiWell, we sent a link to it. Open the '
-                    'link on this device to finish creating your account.'
-              : 'Your email address still needs to be verified. Open the link '
+              ? "If you're new to ParkiWell, you'll receive a link at $email. "
+                    'Open it on this device to finish creating your account.'
+              : 'Your email address still needs to be confirmed. Open the link '
                     'we sent to $email on this device to finish signing in.',
         ],
         actions: [
@@ -795,7 +736,7 @@ class _AccountScreenState extends State<AccountScreen> {
           liveRegion: true,
           child: Text(
             _waitingForGoogle
-                ? 'Finish signing in with Google. You will return to ParkiWell '
+                ? "Finish signing in with Google. You'll come back to ParkiWell "
                       'automatically.'
                 : 'Signing in…',
             textAlign: TextAlign.center,

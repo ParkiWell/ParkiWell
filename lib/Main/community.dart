@@ -10,8 +10,8 @@ import '../singleton.dart';
 import '../widgets/app_page.dart';
 import '../widgets/floating_tabs_view.dart';
 
-/// The Community tab. A member sees the feed and the resources. Everyone
-/// else sees what an account opens, above the same resources.
+/// The Community tab: the feed, which needs an account, and the resources, which
+/// need none.
 class CommunityScreen extends StatefulWidget {
   /// Replaces the shared instance in a test.
   @visibleForTesting
@@ -26,15 +26,22 @@ class CommunityScreen extends StatefulWidget {
 class _CommunityScreenState extends State<CommunityScreen>
     with WidgetsBindingObserver {
   static const int _feedView = 0;
+  static const int _resourcesView = 1;
 
   late final _feed = CommunityFeedController(singleton: widget.singleton);
-  late bool _isMember = _feed.isMember;
-  int _view = _feedView;
+  late bool _isMember;
+  late int _view = _firstView;
   bool _isShowing = false;
+
+  /// A guest starts with what works without an account. Someone whose session
+  /// ended finds the way to sign in where their feed was.
+  int get _firstView =>
+      !_isMember && _feed.singleton.isGuest ? _resourcesView : _feedView;
 
   @override
   void initState() {
     super.initState();
+    _isMember = _feed.isMember;
     _feed.addListener(_onFeedChange);
     WidgetsBinding.instance.addObserver(this);
   }
@@ -73,7 +80,7 @@ class _CommunityScreenState extends State<CommunityScreen>
     if (!mounted || _feed.isMember == _isMember) return;
     setState(() {
       _isMember = _feed.isMember;
-      _view = _feedView;
+      _view = _firstView;
     });
   }
 
@@ -82,32 +89,35 @@ class _CommunityScreenState extends State<CommunityScreen>
     // The transparent Material draws ink above the page canvas.
     return Material(
       type: MaterialType.transparency,
-      child: !_isMember
-          ? CommunityGuestView(singleton: _feed.singleton)
-          : FloatingTabsView(
-              labels: communityTabs,
-              semanticLabel: 'Community view',
-              index: _view,
-              onChanged: (view) => setState(() => _view = view),
-              child: _view == _feedView
-                  ? CommunityFeedView(
-                      key: const ValueKey('community-feed'),
-                      feed: _feed,
-                    )
-                  : CustomScrollView(
-                      key: const PageStorageKey('community-resources'),
-                      physics: const BouncingScrollPhysics(),
-                      slivers: [
-                        const FloatingTabsInset(),
-                        SliverPadding(
-                          padding: pagePadding(context).copyWith(top: 0),
-                          sliver: const SliverToBoxAdapter(
-                            child: CommunityResources(),
-                          ),
-                        ),
-                      ],
-                    ),
-            ),
+      child: FloatingTabsView(
+        title: 'Community',
+        labels: communityTabs,
+        index: _view,
+        onChanged: (view) => setState(() => _view = view),
+        child: switch (_view) {
+          _feedView when _isMember => CommunityFeedView(
+            key: const ValueKey('community-feed'),
+            feed: _feed,
+          ),
+          _feedView => _page(
+            'community-join',
+            CommunityGuestView(singleton: _feed.singleton),
+          ),
+          _ => _page('community-resources', const CommunityResources()),
+        },
+      ),
     );
   }
+
+  Widget _page(String key, Widget content) => PageScroll.slivers(
+    key: PageStorageKey(key),
+    physics: const BouncingScrollPhysics(),
+    slivers: [
+      const FloatingTabsInset(),
+      SliverPadding(
+        padding: pagePadding(context).copyWith(top: 0),
+        sliver: WholePageSliver(child: content),
+      ),
+    ],
+  );
 }

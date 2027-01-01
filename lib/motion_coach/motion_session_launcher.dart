@@ -22,10 +22,9 @@ Future<void> startMotionExercise(
   MotionSessionHistory? history,
 }) => _guard(context, exercise.exerciseId, () async {
   final source = library ?? MotionReferenceLibrary.shared;
-  if (!await ensureMotionCoachConsent(context)) return;
+  if (!await ensureMotionCoachConsent(context) || !context.mounted) return;
+  if (!await offerMotionTutorial(context, library: source)) return;
   await source.templateFor(exercise.exerciseId);
-  if (!context.mounted) return;
-  await showFirstMotionTutorial(context, source);
   if (!context.mounted) return;
   await _present(
     context,
@@ -53,12 +52,13 @@ Future<void> startMotionRoutine(
     context,
     description: description,
     routine: routine,
-    library: source,
   );
   if (!begin || !context.mounted) return;
   if (!await ensureMotionCoachConsent(context) || !context.mounted) return;
-  await showFirstMotionTutorial(context, source);
-  if (!context.mounted) return;
+  if (!await offerMotionTutorial(context, library: source) ||
+      !context.mounted) {
+    return;
+  }
   await _present(
     context,
     (onHandOff) => MotionSessionScreen.routine(
@@ -121,7 +121,6 @@ RoutineDefinition singleExerciseRoutine(MotionExerciseDefinition exercise) =>
           // protects against a session that is not being tracked at all, and
           // it caps the length of the recording.
           maximumDurationS: 180,
-          restDurationS: 0,
         ),
       ],
     );

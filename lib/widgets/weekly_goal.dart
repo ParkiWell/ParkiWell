@@ -3,25 +3,26 @@ import 'package:flutter/material.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import 'adaptive_layout.dart';
 import 'app_page.dart' show scaledIconSize;
 
-String sessionCount(int count) => count == 1 ? '1 session' : '$count sessions';
+String sessionCount(int count) => counted(count, 'session');
 
 /// Whether [done] sessions reach a [goal]. No goal is never reached.
 bool isGoalReached(int done, int goal) => goal > 0 && done >= goal;
 
-/// Sessions done against a goal: "2 of 4 sessions completed", "6 sessions
-/// completed · Goal reached", or "No goal set".
+/// Sessions done against a goal: "2 of 4 sessions", "6 sessions. Goal reached.",
+/// or "No sessions yet".
 String goalStatus(int done, int goal) => isGoalReached(done, goal)
-    ? '${sessionCount(done)} completed · Goal reached'
+    ? '${sessionCount(done)}. Goal reached.'
     : _goalCount(done, goal);
 
 String _goalCount(int done, int goal) {
-  if (goal == 0 && done == 0) return 'No goal set';
+  if (goal == 0 && done == 0) return 'No sessions yet';
   return goal == 0 || isGoalReached(done, goal)
-      ? '${sessionCount(done)} completed'
-      : '$done of ${sessionCount(goal)} completed';
+      ? sessionCount(done)
+      : '$done of ${sessionCount(goal)}';
 }
 
 /// Practice of one kind this week against its goal. Home and Practice use it.
@@ -66,7 +67,7 @@ class WeeklyGoalProgress extends StatelessWidget {
             spacing: AppSpace.s3,
             runSpacing: 2,
             children: [
-              Text(label, style: textTheme.titleSmall),
+              WholeWordText(label, style: textTheme.titleSmall),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -189,14 +190,57 @@ class WeeklyGoalStepper extends StatelessWidget {
       icon: Icon(icon, size: 24),
     );
 
+    final fewer = step(
+      AppIcons.remove,
+      'Fewer ${label.toLowerCase()}',
+      value - 1,
+    );
+    final more = step(AppIcons.add, 'More ${label.toLowerCase()}', value + 1);
+
+    // Large text puts the number between its buttons. Two goals then fit a small
+    // phone together.
+    if (usesLargeText(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ExcludeSemantics(child: _fitted(label, textTheme.bodyMedium)),
+          const SizedBox(height: AppSpace.s1),
+          Row(
+            children: [
+              fewer,
+              const SizedBox(width: AppSpace.s2),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  container: true,
+                  label: '$label, $amount',
+                  excludeSemantics: true,
+                  child: SizedBox(
+                    height: AppSpace.control,
+                    child: _fitted(
+                      value == 0 ? 'No goal' : '$value',
+                      textTheme.headlineSmall,
+                      alignment: Alignment.center,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpace.s2),
+              more,
+            ],
+          ),
+        ],
+      );
+    }
+
     return AdaptiveRow(
       stackedGap: AppSpace.s3,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          step(AppIcons.remove, 'Fewer ${label.toLowerCase()}', value - 1),
+          fewer,
           const SizedBox(width: AppSpace.s3),
-          step(AppIcons.add, 'More ${label.toLowerCase()}', value + 1),
+          more,
         ],
       ),
       child: Semantics(
@@ -213,4 +257,15 @@ class WeeklyGoalStepper extends StatelessWidget {
       ),
     );
   }
+
+  /// One line that gives up some of its size on a narrow phone.
+  static Widget _fitted(
+    String text,
+    TextStyle? style, {
+    Alignment alignment = Alignment.centerLeft,
+  }) => FittedBox(
+    fit: BoxFit.scaleDown,
+    alignment: alignment,
+    child: Text(text, maxLines: 1, style: style),
+  );
 }

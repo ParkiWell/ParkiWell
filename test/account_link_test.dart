@@ -6,16 +6,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:parkiwell/Main/profile.dart';
 import 'package:parkiwell/config/backend_config.dart';
 import 'package:parkiwell/legal/legal_acceptance.dart';
 import 'package:parkiwell/main.dart';
 import 'package:parkiwell/screens/account_screen.dart';
 import 'package:parkiwell/screens/onboarding_flow.dart';
 import 'package:parkiwell/services/cloud_backend_service.dart';
-import 'package:parkiwell/settings/settings_screen.dart';
+import 'package:parkiwell/services/care_focus.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_text_scaler.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/app_page.dart';
+import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -177,7 +180,12 @@ void main() {
   Future<void> submit(WidgetTester tester, String action) async {
     await tester.enterText(find.byType(TextField).first, 'ada@example.com');
     await tester.enterText(find.byType(TextField).last, 'long enough');
-    await tap(tester, action);
+    // The title of the page can have the same words.
+    final button = find.widgetWithText(ModernButton, action);
+    await tester.ensureVisible(button);
+    await tester.pump();
+    await tester.tap(button);
+    await settle(tester);
   }
 
   /// What the app sees when a link from an email has signed someone in.
@@ -239,7 +247,7 @@ void main() {
     expect(panels.first, contains('If you already have an account with this'));
 
     await tap(tester, 'Send the email again');
-    expect(find.textContaining('still needs to be verified'), findsOneWidget);
+    expect(find.textContaining('still needs to be confirmed'), findsOneWidget);
 
     await tap(tester, 'Reset your password');
     expect(find.text('Send reset link'), findsOneWidget);
@@ -247,7 +255,7 @@ void main() {
     await settle(tester);
 
     await tap(tester, 'Sign in');
-    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.widgetWithText(AppTopBar, 'Sign in'), findsOneWidget);
     expect(find.text('ada@example.com'), findsOneWidget);
   });
 
@@ -277,9 +285,9 @@ void main() {
     expect(singleton.isGuest, isTrue);
     expect(singleton.hasFullAccount, isFalse);
 
-    await show(tester, const SettingsScreen());
+    await show(tester, const Scaffold(body: ProfileScreen()));
     expectGuest();
-    expect(find.text('Sign out'), findsNothing);
+    expect(find.text('Account'), findsNothing);
 
     await show(tester, AccountScreen(onComplete: () {}));
     await openVerifiedLink(tester);
@@ -313,7 +321,7 @@ void main() {
     await openVerifiedLink(tester);
     expect(find.byType(AccountScreen), findsOneWidget);
     expect(find.text('One more step'), findsOneWidget);
-    await tester.tap(find.byTooltip('Go back').last);
+    await tester.tap(find.byTooltip('Back').last);
     await settle(tester);
     expect(find.byType(AccountScreen), findsNothing);
     expectGuest();
@@ -323,21 +331,22 @@ void main() {
     expect(find.text('This link has expired'), findsOneWidget);
   });
 
-  accountTest('a link during setup keeps the answers', (tester) async {
+  accountTest('a link during setup keeps the answer', (tester) async {
     await beGuest(tester, agreed: true);
     server.userRows = [];
     singleton.name = '[Name]';
-    await show(tester, OnboardingFlowScreen(onComplete: () {}));
+    var done = false;
+    await show(tester, OnboardingFlowScreen(onComplete: () => done = true));
     await settle(tester);
     await settle(tester);
     await tap(tester, 'Get started');
-    await tap(tester, 'Continue');
-    await tester.enterText(find.byType(TextField), 'Ada');
+    await tap(tester, 'Speech');
     await openVerifiedLink(tester);
     await settle(tester);
+    await settle(tester);
     expect(singleton.hasFullAccount, isTrue);
-    expect(singleton.name, 'Ada');
-    expect(find.text("You're all set, Ada."), findsOneWidget);
+    expect(CareFocusStore.shared.first, CareFocus.speech);
+    expect(done, isTrue);
   });
 
   accountTest('a returning person has no goals that nobody chose', (
@@ -356,6 +365,11 @@ void main() {
     expect(done, isTrue);
     expect(singleton.weeklySpeechExerciseGoal, 0);
     expect(singleton.weeklyPhysicalExerciseGoal, 0);
+    expect(
+      CareFocusStore.shared.asksAgain,
+      isTrue,
+      reason: 'Home asks for the priorities and the goals again.',
+    );
   });
 
   accountTest('an expired link says so and leads to a new one', (tester) async {
@@ -364,7 +378,7 @@ void main() {
     await openExpiredLink(tester);
     expect(find.text('This link has expired'), findsOneWidget);
 
-    await tap(tester, 'Send a new verification link');
+    await tap(tester, 'Send a new confirmation link');
     await tester.enterText(find.byType(TextField).last, 'ada@example.com');
     await tap(tester, 'Send a new link');
     expect(requests.map((r) => r.url.path), contains('/auth/v1/resend'));
@@ -494,7 +508,7 @@ void main() {
         tester.view.viewInsets = const FakeViewPadding(bottom: 291);
         await settle(tester);
         final reason = '$size at $scale, sign in: $signIn';
-        final view = tester.getRect(find.byType(SingleChildScrollView).first);
+        final view = tester.getRect(find.byType(PageScroll));
         final label = tester.getRect(find.text('Password'));
         final field = tester.getRect(find.byType(EditableText).last);
         expect(label.top, greaterThanOrEqualTo(view.top), reason: reason);

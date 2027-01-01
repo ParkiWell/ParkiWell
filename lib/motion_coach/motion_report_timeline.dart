@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:motion_engine/motion_engine.dart';
 
 import '../utils/haptic_utils.dart';
+import '../utils/words.dart';
 import 'motion_report_playback.dart';
 
 const Color _teal = Color(0xFF5CE1E6);
-const Color _amber = Color(0xFFFFC857);
 const Color _plain = Color(0xFFB8C9EC);
 const Color _ink = Color(0xFF070D1C);
 
@@ -55,9 +55,7 @@ class MotionReportTimeline extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Semantics(
-          label:
-              'Timeline, ${_reps.length} '
-              '${_reps.length == 1 ? 'repetition' : 'repetitions'}',
+          label: 'Timeline, ${counted(_reps.length, 'repetition')}',
           hint: 'Use the previous and next buttons to move between them',
           excludeSemantics: true,
           child: LayoutBuilder(
@@ -94,24 +92,13 @@ class MotionReportTimeline extends StatelessWidget {
                 ),
           ),
         ),
-        if (_reps.any((rep) => rep.isBest || rep.needsAttention)) ...<Widget>[
+        if (_reps.any((rep) => rep.isBest)) ...<Widget>[
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 20,
-            runSpacing: 6,
+          Row(
             children: <Widget>[
-              if (_reps.any((rep) => rep.isBest))
-                _LegendEntry(
-                  label: 'Highest-scoring rep',
-                  best: true,
-                  style: legend,
-                ),
-              if (_reps.any((rep) => rep.needsAttention))
-                _LegendEntry(
-                  label: 'Rep to review',
-                  best: false,
-                  style: legend,
-                ),
+              const CustomPaint(size: Size(22, 26), painter: _SwatchPainter()),
+              const SizedBox(width: 8),
+              Flexible(child: Text('Closest match', style: legend)),
             ],
           ),
         ],
@@ -120,75 +107,36 @@ class MotionReportTimeline extends StatelessWidget {
   }
 }
 
-class _LegendEntry extends StatelessWidget {
-  const _LegendEntry({
-    required this.label,
-    required this.best,
-    required this.style,
-  });
-
-  final String label;
-  final bool best;
-  final TextStyle? style;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: <Widget>[
-      CustomPaint(size: const Size(22, 26), painter: _SwatchPainter(best)),
-      const SizedBox(width: 8),
-      Flexible(child: Text(label, style: style)),
-    ],
-  );
-}
-
 class _SwatchPainter extends CustomPainter {
-  const _SwatchPainter(this.best);
-
-  final bool best;
+  const _SwatchPainter();
 
   @override
   void paint(Canvas canvas, Size size) => _paintMark(
     canvas,
     Rect.fromLTWH(0, 8, size.width, 16),
-    best: best,
-    attention: !best,
+    best: true,
     current: false,
   );
 
   @override
-  bool shouldRepaint(_SwatchPainter oldDelegate) => oldDelegate.best != best;
+  bool shouldRepaint(_SwatchPainter oldDelegate) => false;
 }
 
-/// The highest-scoring repetition carries a pointer above it, and the one to
-/// review is hollow, so neither depends on color.
+/// The closest match carries a pointer above it, so it does not depend on color.
 void _paintMark(
   Canvas canvas,
   Rect rect, {
   required bool best,
-  required bool attention,
   required bool current,
 }) {
   final RRect shape = RRect.fromRectAndRadius(
     rect,
     Radius.circular(math.min(8, rect.width / 2)),
   );
-  if (attention) {
-    canvas
-      ..drawRRect(shape, Paint()..color = _amber.withValues(alpha: 0.16))
-      ..drawRRect(
-        shape.deflate(1.25),
-        Paint()
-          ..color = _amber
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5,
-      );
-  } else {
-    canvas.drawRRect(
-      shape,
-      Paint()..color = best ? _teal : (current ? Colors.white : _plain),
-    );
-  }
+  canvas.drawRRect(
+    shape,
+    Paint()..color = best ? _teal : (current ? Colors.white : _plain),
+  );
   if (best) {
     final Offset tip = Offset(rect.center.dx, rect.top - 2);
     canvas.drawPath(
@@ -242,17 +190,11 @@ class _MarksPainter extends CustomPainter {
         math.max(left + 7, right - 1),
         middle + half,
       );
-      _paintMark(
-        canvas,
-        rect,
-        best: rep.isBest,
-        attention: rep.needsAttention,
-        current: current,
-      );
+      _paintMark(canvas, rect, best: rep.isBest, current: current);
       final TextPainter number = TextPainter(
         text: TextSpan(
           text: '${rep.index}',
-          style: label.copyWith(color: rep.needsAttention ? _amber : _ink),
+          style: label.copyWith(color: _ink),
         ),
         textDirection: TextDirection.ltr,
         textScaler: scaler,

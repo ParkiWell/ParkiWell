@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/services/backup_format.dart';
+import 'package:parkiwell/services/severity.dart';
 
 const _log = {
   'id': 'log-1',
@@ -122,6 +123,30 @@ Matcher _refuses(BackupProblem problem) => throwsA(
 );
 
 void main() {
+  test('a medication keeps the fields that this version does not '
+      'read', () {
+    final medication = {
+      ..._medication,
+      'times': '08:00',
+      'starts_at': '2026-12-01T08:00:00.000',
+      'earlier': [
+        {'until': '2026-12-20T00:00:00.000', 'days': 'Everyday', 'times': ''},
+      ],
+    };
+    final file = parseBackup(
+      jsonEncode({
+        'backup_version': 1,
+        'snapshot': {
+          'version': 1,
+          'profile': _profile,
+          'logs': <Object?>[],
+          'schedules': [medication],
+        },
+      }),
+    );
+    expect(file.of(RecordKind.medications).single, medication);
+  });
+
   test('an endless list of symptom names is cut short', () {
     final file = parseBackup(
       _current(
@@ -193,6 +218,68 @@ void main() {
     expect(file.of(RecordKind.doses).single, _dose);
     expect(file.of(RecordKind.motion).single, _motion);
     expect(file.removedCustomSymptoms, ['Old name']);
+  });
+
+  group('the dates of a schedule', () {
+    const dates = {
+      'starts_at': '2026-11-01T07:00:00.000',
+      'earlier': [
+        {
+          'until': '2026-12-01T00:00:00.000',
+          'days': 'Everyday',
+          'times': '07:00',
+        },
+      ],
+      'ends_at': '2026-12-20T09:00:00.000',
+    };
+    Map<String, dynamic> read(Map<String, Object?> changes) => parseBackup(
+      _current(
+        (file) => (file['snapshot']['schedules'] as List).single.addAll({
+          ...dates,
+          ...changes,
+        }),
+      ),
+    ).of(RecordKind.medications).single;
+
+    test('are kept', () {
+      final record = read(const {});
+      for (final MapEntry(:key, :value) in dates.entries) {
+        expect(record[key], value);
+      }
+    });
+
+    for (final (reason, changes) in [
+      ('a start that is no date', {'starts_at': 'soon'}),
+      (
+        'an earlier schedule without an end',
+        {
+          'earlier': [
+            {'days': 'Everyday', 'times': '07:00'},
+          ],
+        },
+      ),
+      (
+        'an earlier schedule with a wrong time',
+        {
+          'earlier': [
+            {
+              'until': '2026-12-01T00:00:00.000',
+              'days': 'Everyday',
+              'times': '25:00',
+            },
+          ],
+        },
+      ),
+      ('a list that is none', {'earlier': 'none'}),
+    ]) {
+      test('are left out with $reason, and the medication stays', () {
+        final record = read(changes);
+        expect(record['name'], _medication['name']);
+        expect(record.keys, isNot(contains('starts_at')));
+        expect(record.keys, isNot(contains('earlier')));
+        expect(record['ends_at'], dates['ends_at']);
+      });
+    }
   });
 
   group('a file is refused', () {
@@ -371,6 +458,8 @@ void main() {
       // it cannot read, so that stays.
       for (final change in [
         {'severity': '3'},
+        {'severity': ''},
+        {'severity': 'w' * Severity.maximumLength},
         {'time': 'this morning'},
       ]) {
         expect(
@@ -378,6 +467,19 @@ void main() {
           0,
         );
       }
+      expect(
+        Severity.maximumLength,
+        40,
+        reason: 'Older versions read no more.',
+      );
+      expect(
+        unreadable(RecordKind.symptoms, {
+          ..._log,
+          'id': 'o',
+          'severity': 'w' * 41,
+        }),
+        1,
+      );
     });
 
     test('for a medication', () {

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart' show scaledIconSize;
+import '../widgets/modern_button.dart' show TextActionButton;
 import 'community_comments_sheet.dart';
 import 'community_feed_controller.dart';
 import 'community_models.dart';
@@ -48,9 +50,10 @@ class CommunityPostTile extends StatelessWidget {
                       post.authorName,
                       suffix: feed.isOwn(post) ? '(you)' : null,
                     ),
-                    MetadataLine([
-                      formatPostTime(post.createdAt),
-                      if (topic != null && topic.isNotEmpty) topicLabel(topic),
+                    FactsLine([
+                      (null, formatPostTime(post.createdAt)),
+                      if (topic != null && topic.isNotEmpty)
+                        (AppIcons.topic, topicLabel(topic)),
                     ], style: textTheme.bodySmall),
                   ],
                 ),
@@ -61,6 +64,18 @@ class CommunityPostTile extends StatelessWidget {
           const SizedBox(height: AppSpace.s3),
           Text(post.content, style: textTheme.bodyLarge),
           const SizedBox(height: AppSpace.s2),
+          if (feed.isOwn(post) && feed.hasEditDraft(post))
+            AdaptiveRow(
+              stackedGap: 0,
+              trailing: TextActionButton(
+                text: 'Continue editing',
+                onPressed: () => openPostComposer(context, feed, editing: post),
+              ),
+              child: Text(
+                "Your latest changes haven't been published.",
+                style: textTheme.bodyMedium,
+              ),
+            ),
           Transform.translate(
             // Lines the first glyph up with the text above it.
             offset: const Offset(-12, 0),
@@ -74,6 +89,7 @@ class CommunityPostTile extends StatelessWidget {
                     1 => '1 comment',
                     final count => '$count comments',
                   },
+                  note: feed.hasCommentDraft(post) ? 'Draft' : null,
                   color: colors.textSecondary,
                   onTap: () => showCommentsSheet(context, feed, post),
                 ),
@@ -86,7 +102,7 @@ class CommunityPostTile extends StatelessWidget {
                   },
                   semanticLabel:
                       '${post.isLiked ? 'Unlike' : 'Like'}, '
-                      '${post.likes} ${post.likes == 1 ? 'like' : 'likes'}',
+                      '${counted(post.likes, 'like')}',
                   color: post.isLiked ? colors.primary : colors.textSecondary,
                   bounce: post.isLiked,
                   isQuiet: true,
@@ -115,6 +131,7 @@ class _PostMenu extends StatelessWidget {
       VoidCallback action, {
       Color? color,
     }) => PopupMenuItem(
+      padding: AppSpace.menuItem,
       value: action,
       height: AppSpace.control,
       child: Padding(
@@ -128,7 +145,11 @@ class _PostMenu extends StatelessWidget {
 
     return PopupMenuButton<VoidCallback>(
       tooltip: 'Post options',
-      icon: Icon(AppIcons.more, color: context.colors.textSecondary),
+      icon: Icon(
+        AppIcons.more,
+        size: scaledIconSize(context, 24),
+        color: context.colors.textSecondary,
+      ),
       constraints: const BoxConstraints(minWidth: 220),
       onSelected: (action) => action(),
       itemBuilder: (_) => [
@@ -164,6 +185,9 @@ class _PostAction extends StatelessWidget {
   final IconData icon;
   final String label;
   final String? semanticLabel;
+
+  /// Goes after the label, as in "2 comments · Draft".
+  final String? note;
   final Color color;
 
   /// Swells the glyph once when it becomes true.
@@ -179,6 +203,7 @@ class _PostAction extends StatelessWidget {
     required this.color,
     required this.onTap,
     this.semanticLabel,
+    this.note,
     this.bounce = false,
     this.isQuiet = false,
   });
@@ -188,7 +213,7 @@ class _PostAction extends StatelessWidget {
     final still = MediaQuery.disableAnimationsOf(context);
     return Semantics(
       button: true,
-      label: semanticLabel ?? label,
+      label: [semanticLabel ?? label, ?note].join(', '),
       excludeSemantics: true,
       onTap: onTap,
       child: TextButton(
@@ -216,8 +241,8 @@ class _PostAction extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Flexible(
-              child: Text(
-                label,
+              child: WholeWordText(
+                [label, ?note].join(', '),
                 style: isQuiet
                     ? Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: context.colors.textSecondary,

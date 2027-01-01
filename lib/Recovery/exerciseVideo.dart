@@ -9,22 +9,29 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../Manage/confirm_delete.dart';
 import '../motion_coach/motion_analysis.dart';
 import '../motion_coach/motion_exercise_catalog.dart';
+import '../motion_coach/motion_exercise_page.dart';
 import '../motion_coach/motion_session_launcher.dart';
-import '../services/tutorial_targets.dart';
 import '../singleton.dart';
+import '../theme/app_icons.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/orphaned_recording_sweep.dart';
 import '../utils/session_wakelock.dart';
 import '../widgets/app_feedback.dart';
+import '../widgets/modern_button.dart';
 import 'exercise_practice_sections.dart';
 import 'recovery_data.dart';
 import 'session_player.dart';
 
-/// Plays the movement session in [Singleton.currentURL], with Motion
-/// Coach and an optional practice recording.
+/// Plays the movement video [videoId], with Motion Coach and an optional
+/// practice recording.
 class ExerciseVideo extends StatefulWidget {
-  const ExerciseVideo({super.key});
+  const ExerciseVideo({super.key, required this.videoId});
+
+  /// A key of the movement catalog.
+  final String videoId;
 
   @override
   State<ExerciseVideo> createState() => _ExerciseVideoState();
@@ -36,7 +43,8 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
 
   VideoPlayerController? _recordingController;
   WebViewController? _webViewController;
-  late final String _catalogId = singleton.currentURL;
+  late final String _catalogId = widget.videoId;
+  final GlobalKey _playerKey = GlobalKey();
   String? _videoId;
   MotionExerciseDefinition? _motionExercise;
   bool _isVideoLoading = false;
@@ -100,8 +108,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
         : sessionEmbedUri(videoId);
     await controller.loadRequest(uri, headers: youTubeEmbeddedPlayerHeaders);
     if (!mounted) return;
-    final BuildContext? playerContext =
-        TutorialTargets.exerciseVideoPlayerKey.currentContext;
+    final BuildContext? playerContext = _playerKey.currentContext;
     if (playerContext != null && playerContext.mounted) {
       await Scrollable.ensureVisible(
         playerContext,
@@ -144,6 +151,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
       await _deleteRecordingFile(path);
       return;
     }
+    holdRecording(path);
     setState(() {
       _recordedVideoPath = path;
       _recordingController = next;
@@ -186,11 +194,13 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
       showAppMessage(
         context,
         isDenied
-            ? 'Camera access is turned off. To record a video, allow it for '
-                  'ParkiWell in your device settings.'
+            ? 'Camera access is turned off. To record a video, allow camera '
+                  'access for ParkiWell in your device settings.'
             : "Couldn't record the video. Try again.",
       );
     } finally {
+      // The system camera keeps its own file, also after "Cancel".
+      unawaited(sweepOrphanedRecordings().catchError((_) => 0));
       if (mounted) {
         setState(() => _isRecordingVideo = false);
       }
@@ -198,17 +208,14 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
   }
 
   Future<void> _clearRecording() async {
-    final confirmed = await showChoiceDialog<bool>(
+    final confirmed = await confirmDelete(
       context,
       title: 'Delete this recording?',
-      message: 'This cannot be undone.',
-      primary: const DialogChoice(
-        'Delete recording',
-        true,
-        isDestructive: true,
-      ),
+      message: "This can't be undone.",
+      keepLabel: 'Keep recording',
+      deleteLabel: 'Delete recording',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     HapticUtils.lightImpact();
     final controller = _recordingController;
     final path = _recordedVideoPath;
@@ -222,6 +229,7 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
 
   Future<void> _deleteRecordingFile(String? path) async {
     if (path == null) return;
+    releaseRecording(path);
     final file = File(path);
     if (await file.exists()) {
       await file.delete();
@@ -243,10 +251,11 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
   Future<int> _recordSession(DateTime completedAt) async {
     final videoId = _videoId;
     if (videoId == null) throw StateError('Invalid exercise link');
-    return singleton.recordPhysicalExerciseSession(
+    final saved = await singleton.recordPhysicalExerciseSession(
       videoId,
       completedAt: completedAt,
     );
+    return saved?.count ?? 0;
   }
 
   void _toggleRecording() {
@@ -279,7 +288,25 @@ class _ExerciseVideoState extends State<ExerciseVideo> {
           ? null
           : 'https://www.youtube.com/watch?v=$videoId',
       onLog: _recordSession,
-      playerKey: TutorialTargets.exerciseVideoPlayerKey,
+      next: !kIsWeb && motionCoachAvailable && exercise != null
+          ? ModernButton(
+              isOutlined: true,
+              text: 'Practice ${exercise.shortTitle.toLowerCase()}',
+              semanticLabel:
+                  'Practice ${exercise.shortTitle.toLowerCase()} with Motion '
+                  'Coach',
+              icon: AppIcons.motionCoach,
+              trailingIcon: AppIcons.forward,
+              onPressed: () => unawaited(
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => MotionExercisePage(exercise: exercise),
+                  ),
+                ),
+              ),
+            )
+          : null,
+      playerKey: _playerKey,
       belowPlayer: _isShowingMotionDemo && segment != null
           ? DemoNotice(
               segment: segment,

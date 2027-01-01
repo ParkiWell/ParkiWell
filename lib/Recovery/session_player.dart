@@ -12,6 +12,7 @@ import '../utils/webview_policy.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
+import '../widgets/edge_text_button.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/modern_button.dart';
@@ -103,6 +104,10 @@ class SessionPlayerPage extends StatelessWidget {
   final String? youtubeUrl;
   final Future<int> Function(DateTime completedAt) onLog;
 
+  /// Offered once the session is in the history, when Motion Coach has an
+  /// exercise that goes with it.
+  final Widget? next;
+
   /// Goes on the player, for the guided tour and for scrolling back to it.
   final GlobalKey? playerKey;
 
@@ -117,6 +122,7 @@ class SessionPlayerPage extends StatelessWidget {
     required this.isLoading,
     required this.youtubeUrl,
     required this.onLog,
+    this.next,
     this.onRetry,
     this.playerKey,
     this.belowPlayer,
@@ -126,13 +132,12 @@ class SessionPlayerPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppPage(
-      title: '${session.kind.label} session',
+      title: '${session.kind.label} video',
       // AppPage reports the extent of its bars through MediaQuery, so the
       // padding needs a context below the page.
       body: Builder(
-        builder: (context) => SingleChildScrollView(
+        builder: (context) => PageScroll(
           physics: const BouncingScrollPhysics(),
-          padding: pagePadding(context),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -152,12 +157,20 @@ class SessionPlayerPage extends StatelessWidget {
                 youtubeUrl: controller == null ? null : youtubeUrl,
               ),
               const SizedBox(height: AppSpace.s6),
-              SessionCompletionBar(
-                title: session.title,
-                onLog: onLog,
-                timesRecorded: (day) =>
-                    timesRecordedOn(Singleton(), session.videoId, day),
-              ),
+              if (session.isTalk)
+                WholeWordText(
+                  "This is an educational video, so it doesn't count toward "
+                  'your weekly goal.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                )
+              else
+                SessionCompletionBar(
+                  title: session.title,
+                  onLog: onLog,
+                  timesRecorded: (day) =>
+                      timesRecordedOn(Singleton(), session.videoId, day),
+                  next: next,
+                ),
               ...extras,
             ],
           ),
@@ -182,36 +195,25 @@ class _SessionFacts extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: Text(session.title, style: textTheme.headlineMedium),
+          child: WholeWordText(session.title, style: textTheme.headlineMedium),
         ),
-        const SizedBox(height: AppSpace.s1),
-        MetadataLine([
-          session.kind.label,
-          if (session.minutes case final minutes?) minutesLabel(minutes),
-        ]),
-        const SizedBox(height: AppSpace.s3),
-        Text(
-          [
-            if (session.description.isNotEmpty) session.description,
-            'Pause or replay any part of the session as needed.',
-          ].join(' '),
-          style: textTheme.bodyLarge,
-        ),
+        if (session.minutes case final minutes?) ...[
+          const SizedBox(height: AppSpace.s1),
+          Text(minutesLabel(minutes), style: textTheme.bodyMedium),
+        ],
+        if (session.description.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.s3),
+          WholeWordText(session.description, style: textTheme.bodyLarge),
+        ],
         if (session.source.isNotEmpty) ...[
           const SizedBox(height: AppSpace.s3),
           SourceCredit(session.source),
         ],
         if (youtubeUrl case final url?)
-          TextButton.icon(
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: AppSpace.s3),
-            ),
+          EdgeTextButton(
+            text: 'Open in YouTube',
+            icon: AppIcons.external,
             onPressed: () => openInYouTube(context, url),
-            icon: Icon(AppIcons.external, size: scaledIconSize(context, 18)),
-            label: Text(
-              'Open in YouTube',
-              textScaler: buttonTextScaler(context),
-            ),
           ),
       ],
     );
@@ -238,14 +240,21 @@ class _VideoFrame extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.card),
-          child: Stack(
-            children: [
-              AspectRatio(
-                aspectRatio: 16 / 9,
-                child: WebViewWidget(controller: controller),
-              ),
-              if (isLoading) const Positioned.fill(child: _LoadingCover()),
-            ],
+          // The web view reads its own play button to a screen reader. The name
+          // says what that button belongs to.
+          child: Semantics(
+            container: true,
+            explicitChildNodes: true,
+            label: 'Video player',
+            child: Stack(
+              children: [
+                AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: WebViewWidget(controller: controller),
+                ),
+                if (isLoading) const Positioned.fill(child: _LoadingCover()),
+              ],
+            ),
           ),
         ),
       ),
@@ -315,7 +324,7 @@ class _VideoElsewhere extends StatelessWidget {
       return StatusCard(
         title: 'Watch this session on YouTube',
         lines: const [
-          'Return to this page when you finish to mark the session as '
+          "When you've finished, come back here to mark the session as "
               'complete.',
         ],
         actions: [openYouTube],
@@ -324,7 +333,7 @@ class _VideoElsewhere extends StatelessWidget {
     if (url == null) {
       return const StatusCard(
         title: 'Video unavailable',
-        lines: ["This session doesn't have a video that ParkiWell can play."],
+        lines: ["ParkiWell can't play this video."],
         tone: StatusTone.attention,
       );
     }
@@ -359,10 +368,9 @@ class SessionUnavailablePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppPage(
-      title: '${kind.label} session',
+      title: '${kind.label} video',
       body: Builder(
-        builder: (context) => SingleChildScrollView(
-          padding: pagePadding(context),
+        builder: (context) => PageScroll(
           child: EmptyState(
             title: 'Session unavailable',
             body: 'This session is no longer in the library.',

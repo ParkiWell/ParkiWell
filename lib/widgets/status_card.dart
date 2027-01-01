@@ -29,6 +29,7 @@ class StatusCard extends StatelessWidget {
     this.tone = StatusTone.neutral,
     this.icon,
     this.actions = const [],
+    this.leadsWithActions = false,
     this.isLive = false,
   });
 
@@ -42,6 +43,11 @@ class StatusCard extends StatelessWidget {
   /// Full width buttons, the main one first.
   final List<Widget> actions;
 
+  /// At large text, puts [actions] between the title and [lines]. The lines can
+  /// fill several screens there, and the button would be out of sight. Leave it
+  /// off when a person has to read the lines before they answer.
+  final bool leadsWithActions;
+
   /// Announces a change of the content to a screen reader.
   final bool isLive;
 
@@ -49,19 +55,46 @@ class StatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
+    final strong = MediaQuery.highContrastOf(context);
     final (IconData? mark, Color color) = switch (tone) {
       StatusTone.neutral => (icon, colors.primary),
       StatusTone.done => (icon ?? AppIcons.checkCircle, colors.success),
       StatusTone.attention => (icon ?? AppIcons.warning, colors.warning),
     };
+    final large = usesLargeText(context);
+    final leads = large && leadsWithActions && actions.isNotEmpty;
+    final heading = Semantics(
+      container: !isLive,
+      header: true,
+      child: WholeWordText(title, style: textTheme.titleLarge),
+    );
+    final state = mark == null
+        ? null
+        : Icon(mark, size: scaledIconSize(context, 26), color: color);
+    // The title is a heading of its own. A live card is announced as a whole, so
+    // its words stay together.
+    final explanation = Semantics(
+      container: !isLive,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final line in lines) ...[
+            const SizedBox(height: AppSpace.s1),
+            WholeWordText(line, style: textTheme.bodyMedium),
+          ],
+        ],
+      ),
+    );
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpace.card),
       decoration: surfaceDecoration(
         context,
+        // A warning never looks weaker than an ordinary card.
         edge: tone == StatusTone.attention
-            ? colors.warning.withValues(alpha: 0.55)
+            ? colors.warning.withValues(alpha: strong ? 1 : 0.55)
             : null,
+        edgeWidth: tone == StatusTone.attention && strong ? AppEdge.strong : 1,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -69,37 +102,50 @@ class StatusCard extends StatelessWidget {
           Semantics(
             container: true,
             liveRegion: isLive,
-            child: Flex(
-              // Large text needs the width of the icon.
-              direction: usesLargeText(context)
-                  ? Axis.vertical
-                  : Axis.horizontal,
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (mark != null) ...[
-                  Icon(mark, size: scaledIconSize(context, 26), color: color),
-                  const SizedBox(width: AppSpace.s3, height: AppSpace.s2),
-                ],
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
+            child: large
+                // The lines need the width of the icon.
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      WholeWordText(title, style: textTheme.titleLarge),
-                      for (final line in lines) ...[
-                        const SizedBox(height: AppSpace.s1),
-                        Text(line, style: textTheme.bodyMedium),
+                      Row(
+                        children: [
+                          if (state != null) ...[
+                            state,
+                            const SizedBox(width: AppSpace.s2),
+                          ],
+                          Expanded(child: heading),
+                        ],
+                      ),
+                      if (!leads && lines.isNotEmpty) explanation,
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (state != null) ...[
+                        state,
+                        const SizedBox(width: AppSpace.s3),
                       ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            heading,
+                            if (!leads && lines.isNotEmpty) explanation,
+                          ],
+                        ),
+                      ),
                     ],
                   ),
-                ),
-              ],
-            ),
           ),
           for (final (int index, Widget action) in actions.indexed) ...[
             SizedBox(height: index == 0 ? AppSpace.s4 : AppSpace.s2),
             action,
+          ],
+          if (leads && lines.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s3),
+            explanation,
           ],
         ],
       ),

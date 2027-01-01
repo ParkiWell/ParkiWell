@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' show Offset;
 
 import 'package:flutter/foundation.dart';
 import 'package:motion_engine/motion_engine.dart';
+import 'package:uuid/uuid.dart';
 
 import '../services/app_logger.dart';
 import '../singleton.dart';
+import '../utils/orphaned_recording_sweep.dart';
 import '../utils/session_wakelock.dart';
 import 'motion_pose_bridge.dart';
 import 'motion_analysis.dart';
@@ -26,6 +29,8 @@ class MotionReportRequest {
     this.recordedNow = true,
     this.deleteWhenDone = false,
     this.liveSamples,
+    this.breaks = const <RecordingBreak>[],
+    this.count,
   });
 
   final MotionExerciseDefinition exercise;
@@ -44,6 +49,16 @@ class MotionReportRequest {
 
   /// Poses measured while recording, for a file that cannot be analysed.
   final List<MotionPoseSample>? liveSamples;
+
+  /// Where the session stopped, on the clock of [liveSamples].
+  final List<RecordingBreak> breaks;
+
+  /// What the live session counted, or null for a video. The session has saved
+  /// it already, unless it is without a repetition. The report takes its place,
+  /// and it stays when the report cannot measure anything.
+  final MotionSessionRecord? count;
+
+  int get countedRepetitions => count?.completedRepetitions ?? 0;
 
   bool get hasVideo => videoPath.isNotEmpty;
 
@@ -75,6 +90,7 @@ class MotionReportReady extends MotionReportState {
     required this.report,
     required this.video,
     required this.framingProblem,
+    required this.hiddenPart,
   });
 
   /// The exercise the movement was compared with.
@@ -85,6 +101,10 @@ class MotionReportReady extends MotionReportState {
   /// Null when the file could not be read and live poses were used instead.
   final MotionVideoAnalysis? video;
   final MotionFramingStatus? framingProblem;
+
+  /// The part of the body that was out of view most often, when framing was the
+  /// problem.
+  final MotionBodyPart? hiddenPart;
 }
 
 /// Turns one video into a report, saves the result once, and removes the
@@ -98,9 +118,12 @@ class MotionReportController extends ChangeNotifier {
     this.onSessionLogged,
   }) : _tools = tools,
        library = library ?? MotionReferenceLibrary.shared,
-       history = history ?? MotionSessionHistory.shared;
+       history = history ?? MotionSessionHistory.shared {
+    if (_ownsVideo) holdRecording(request.videoPath);
+  }
 
   final MotionReportRequest request;
+  bool get _ownsVideo => request.deleteWhenDone && request.hasVideo;
   final MotionReportTools _tools;
   final MotionReferenceLibrary library;
   final MotionSessionHistory history;
@@ -114,13 +137,28 @@ class MotionReportController extends ChangeNotifier {
   MotionReportState _state = const MotionReportWorking(comparing: false);
   MotionReportState get state => _state;
 
-  /// The stored result, or null when nothing was measured.
+  /// The stored session, or null when nothing was counted or measured.
   MotionSessionRecord? get record => _record;
-  MotionSessionRecord? _record;
+  late MotionSessionRecord? _record = _keptCount;
 
-  /// Whether [record] is in the history on this device.
-  bool get isSaved => _saved;
-  bool _saved = false;
+  /// The count that the session saved.
+  MotionSessionRecord? get _keptCount =>
+      request.countedRepetitions == 0 ? null : request.count;
+
+  /// A report takes the place of the count that was stored before it.
+  late final String _id = request.count?.id ?? const Uuid().v4();
+  late final DateTime _completedAt =
+      request.count?.completedAt ?? DateTime.now();
+
+  /// Whether [record] is in the history on this device. A report is not while
+  /// the history still has the count before it.
+  bool get isSaved {
+    final MotionSessionRecord? stored = history.byId(_id);
+    return stored != null &&
+        (stored.report == null) == (_record?.report == null);
+  }
+
+  late bool _logged = _keptCount != null;
 
   List<MotionPoseSample> _samples = const <MotionPoseSample>[];
   MotionVideoAnalysis? _video;
@@ -176,9 +214,11 @@ class MotionReportController extends ChangeNotifier {
     _emit(MotionReportFailed(failure));
   }
 
-  /// The body at [atMs] of the recording: 33 landmarks in pixels, or null
-  /// when nobody was found around that moment.
-  List<Offset>? poseAt(int atMs) {
+  /// The body [ms] after the first frame, which is how the engine counts time:
+  /// 33 landmarks in pixels, or null when nobody was found around that moment.
+  List<Offset>? poseAt(int ms) {
+    if (_samples.isEmpty) return null;
+    final int atMs = _samples.first.detection.timestampMs + ms;
     MotionPoseSample? nearest;
     int distance = 250;
     for (final MotionPoseSample sample in _samples) {
@@ -206,22 +246,28 @@ class MotionReportController extends ChangeNotifier {
     try {
       final MotionVideoAnalysis measured = _video ?? _liveAnalysis();
       final MotionAnalysisResult result = await _tools.measure.analyze(
-        frames: measured.framesFor(exercise.engineSpec),
-        width: measured.width,
-        height: measured.height,
+        frames: measured.frames,
         template: await library.templateFor(exercise.exerciseId),
+        usualRomDeg: await _usualRange(exercise.exerciseId),
+        breaks: _breaks,
       );
-      await _loadGuidePoses();
-      if (_disposed) return;
       await _save(exercise, result);
       if (_disposed) return;
+      final MotionFramingStatus? framing = measured.framingProblemFor(
+        exercise.engineSpec,
+      );
       _emit(
         MotionReportReady(
           exercise: exercise,
           result: result,
-          report: result.report!,
+          report: result.report,
           video: _video,
-          framingProblem: measured.framingProblemFor(exercise.engineSpec),
+          framingProblem: framing,
+          hiddenPart:
+              framing == MotionFramingStatus.showMoreBody ||
+                  framing == MotionFramingStatus.showLowerBody
+              ? measured.hiddenPartFor(exercise.engineSpec)
+              : null,
         ),
       );
     } on Object catch (error, stackTrace) {
@@ -233,14 +279,39 @@ class MotionReportController extends ChangeNotifier {
     }
   }
 
-  /// The guide poses only add a picture, so the report is complete without
-  /// them.
-  Future<void> _loadGuidePoses() async {
+  /// The range from earlier sessions. The report is complete without it.
+  Future<double?> _usualRange(String exerciseId) async {
     try {
-      await library.loadGuidePoses();
+      if (!history.isLoaded) await history.load();
+      return usualRangeOf(exerciseId, history.entries);
     } on Object catch (error, stackTrace) {
-      AppLogger().error('Guide poses did not load', error, stackTrace);
+      AppLogger().warning('Earlier sessions did not load', error, stackTrace);
+      return null;
     }
+  }
+
+  /// How far a place in the video can be from the same place in the live
+  /// samples. Holding a recording and going on with it takes the phone a
+  /// moment that the live session does not see.
+  static const int _driftMs = 400;
+
+  /// The breaks of the session on the clock of what was measured. Without them
+  /// a movement that a pause cut short would count here and not on the screen.
+  List<RecordingBreak> get _breaks {
+    final MotionVideoAnalysis? video = _video;
+    final List<MotionPoseSample>? live = request.liveSamples;
+    if (video == null || live == null || live.isEmpty) return request.breaks;
+    final int offsetMs =
+        (video.samples.firstOrNull?.detection.timestampMs ?? 0) -
+        live.first.detection.timestampMs;
+    return <RecordingBreak>[
+      for (final (int index, RecordingBreak stop) in request.breaks.indexed)
+        (
+          afterMs: stop.afterMs + offsetMs - _driftMs,
+          // Every earlier break has added its own moment.
+          untilMs: stop.untilMs + offsetMs + _driftMs * (index + 1),
+        ),
+    ];
   }
 
   MotionVideoAnalysis _liveAnalysis() {
@@ -260,57 +331,125 @@ class MotionReportController extends ChangeNotifier {
     );
   }
 
-  /// Store a measured result. A result that supports no feedback is shown and
-  /// not kept, and a second comparison of the same video adds no session.
+  /// Store the session once. A second comparison of the same video adds
+  /// nothing, unless the first one could measure nothing.
   Future<void> _save(
     MotionExerciseDefinition exercise,
     MotionAnalysisResult result,
   ) async {
-    final SessionReport report = result.report!;
-    if (_record != null || !report.hasMeasurements) return;
-    final MotionSessionRecord record = _record =
-        MotionSessionRecord.fromMotionCheck(
-          exerciseId: exercise.exerciseId,
-          exerciseTitle: exercise.shortTitle,
-          completedAt: DateTime.now(),
-          assessed: true,
-          coverage: result.coverage,
-          targetRepetitions: exercise.minimumRecordingRepetitions,
-          engineVersion: motionCoachEngineVersion,
-          report: report,
-          repetitions: <MotionSessionRep>[
-            for (final RepetitionComparison rep
-                in result.comparison!.repetitions)
-              MotionSessionRep(
-                index: rep.index,
-                side: rep.side,
-                romDeg: rep.romDeg,
-                romPctOfReference: 100 * rep.rangeRatio,
-                tempoSeconds: rep.durationS,
-                overallScore: rep.score.overall,
-              ),
-          ],
-        );
+    final SessionReport report = result.report;
+    if (!report.hasMeasurements) {
+      await _explainCount(result);
+      return;
+    }
+    if (_record?.report != null) return;
+    final List<MotionSessionRep> repetitions = <MotionSessionRep>[
+      for (final RepetitionComparison rep in result.comparison.repetitions)
+        MotionSessionRep(
+          index: rep.index,
+          side: rep.side,
+          romDeg: rep.romDeg,
+          romPctOfReference: 100 * rep.rangeRatio,
+          tempoSeconds: rep.durationS,
+          overallScore: rep.score.overall,
+        ),
+    ];
+    final MotionSessionRecord record = _recordOf(
+      exercise,
+      report: report,
+      repetitions: repetitions,
+      counted: result.comparison.countedRepetitions,
+      reasonCodes: result.reasonCodes,
+      coverage: result.coverage,
+    );
+    _record = record;
     await _write(record);
+    if (_disposed && _state is MotionReportWorking) {
+      // The person canceled while the result was being written, and was told
+      // that there would be no report.
+      await _withdraw(record);
+      return;
+    }
     if (!_disposed) unawaited(_log(record));
+  }
+
+  /// Puts the count back in place of [record], or leaves nothing without one.
+  Future<void> _withdraw(MotionSessionRecord record) async {
+    _record = _keptCount;
+    if (_record case final MotionSessionRecord count) {
+      await _write(count);
+      return;
+    }
+    try {
+      await history.removeById(record.id);
+    } on Object catch (error, stackTrace) {
+      AppLogger().warning('Report could not be removed', error, stackTrace);
+    }
+  }
+
+  /// Adds to a count without a report why the first analysis measured nothing.
+  Future<void> _explainCount(MotionAnalysisResult result) async {
+    final MotionSessionRecord? count = _record;
+    if (count == null ||
+        count.report != null ||
+        result.reasonCodes.isEmpty ||
+        count.steps.single.reasonCodes.isNotEmpty) {
+      return;
+    }
+    await _write(
+      _record = _recordOf(
+        request.exercise,
+        reasonCodes: result.reasonCodes,
+        coverage: result.coverage,
+      ),
+    );
+  }
+
+  MotionSessionRecord _recordOf(
+    MotionExerciseDefinition exercise, {
+    required List<String> reasonCodes,
+    required double coverage,
+    SessionReport? report,
+    List<MotionSessionRep> repetitions = const <MotionSessionRep>[],
+    int counted = 0,
+  }) {
+    // The recording can show a repetition that the live session missed.
+    final int completed = math.max(request.countedRepetitions, counted);
+    return MotionSessionRecord.fromMotionCheck(
+      id: _id,
+      exerciseId: exercise.exerciseId,
+      exerciseTitle: exercise.shortTitle,
+      completedAt: _completedAt,
+      isDateKnown: request.recordedNow,
+      assessed: repetitions.isNotEmpty,
+      coverage: coverage,
+      completedRepetitions: completed,
+      targetRepetitions: request.fromCoach
+          ? exercise.maximumRecordingRepetitions
+          : exercise.minimumRecordingRepetitions,
+      // A video has no plan that could be left early.
+      status:
+          !request.fromCoach ||
+              completed >= exercise.minimumRecordingRepetitions
+          ? MotionStepStatus.completed
+          : request.count?.steps.single.status ?? MotionStepStatus.timeLimit,
+      engineVersion: motionCoachEngineVersion,
+      reasonCodes: reasonCodes,
+      report: report,
+      repetitions: repetitions,
+    );
   }
 
   Future<void> _write(MotionSessionRecord record) async {
     try {
-      await history.add(record);
-      if (_disposed && _state is MotionReportWorking) {
-        // The person canceled while the result was being written, and was told
-        // that there would be no report.
-        await history.removeById(record.id);
-        return;
-      }
-      _saved = true;
+      await history.put(record);
     } on Object catch (error, stackTrace) {
       AppLogger().warning('Report could not be saved', error, stackTrace);
       return;
     }
     // Backup runs in the background and honors the person's backup setting.
-    if (onSessionLogged == null) {
+    // A canceled report is withdrawn, so it is not sent.
+    if (onSessionLogged == null && !(_disposed && record.report != null)) {
       unawaited(
         Singleton().queueMotionSessionSync(
           record: record,
@@ -323,6 +462,8 @@ class MotionReportController extends ChangeNotifier {
   /// Count the session toward the weekly goal. The report does not wait for
   /// this, because the write can be slow.
   Future<void> _log(MotionSessionRecord record) async {
+    if (_logged) return;
+    _logged = true;
     try {
       if (onSessionLogged case final log?) {
         await log(record);
@@ -343,9 +484,9 @@ class MotionReportController extends ChangeNotifier {
   Future<bool> retrySave() async {
     final MotionSessionRecord? record = _record;
     if (record == null) return false;
-    if (!_saved) await _write(record);
+    if (!isSaved) await _write(record);
     if (!_disposed) notifyListeners();
-    return _saved;
+    return isSaved;
   }
 
   void _setAwake(bool value) {
@@ -365,7 +506,8 @@ class MotionReportController extends ChangeNotifier {
     _disposed = true;
     _setAwake(false);
     unawaited(_reading?.cancel());
-    if (request.deleteWhenDone && request.hasVideo) {
+    if (_ownsVideo) {
+      releaseRecording(request.videoPath);
       unawaited(deleteReportVideo(request.videoPath));
     }
     progress.dispose();

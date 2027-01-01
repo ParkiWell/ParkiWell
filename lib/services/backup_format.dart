@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'dose_changes.dart';
+import 'severity.dart';
 import 'package:uuid/uuid.dart';
 
 import '../utils/log_timestamp.dart';
@@ -28,6 +29,9 @@ const int _maximumIdLength = 64;
 const int _maximumTextLength = 10000;
 const int _maximumNames = 300;
 
+/// The app keeps fewer earlier schedules of a medication than this.
+const int _maximumEarlier = 100;
+
 /// Why a file cannot be used, in a sentence for the person who chose it.
 enum BackupProblem {
   empty('The file is empty. Choose another backup file.'),
@@ -40,15 +44,15 @@ enum BackupProblem {
     'ParkiWell.',
   ),
   motionExport(
-    'This file is an export of Motion Coach results only and cannot be '
-    'restored. Choose a backup file you exported from ParkiWell.',
+    "This file contains only Motion Coach results, so it can't be restored. "
+    'Choose a backup file you exported from ParkiWell.',
   ),
   incomplete(
     'Part of the backup is missing. If you have another copy of the file, '
     'choose that one.',
   ),
   damaged(
-    'The backup file is damaged and cannot be read. If you have another copy '
+    "The backup file is damaged and can't be read. If you have another copy "
     'of the file, choose that one.',
   ),
   newerVersion(
@@ -403,7 +407,9 @@ class _BackupReader {
     final time = _text(value['time']);
     final severity = value['severity'];
     if (symptom == null || time == null) return null;
-    if (severity is! String || severity.length > 40) return null;
+    if (severity is! String || severity.length > Severity.maximumLength) {
+      return null;
+    }
     final rating = num.tryParse(severity);
     if (rating != null && (rating < 0 || rating > 10)) return null;
     // The app keeps an entry whose time it cannot read and lists it last.
@@ -420,12 +426,58 @@ class _BackupReader {
     final times = value['times'] ?? '';
     if (name == null || details is! String || days is! String) return null;
     if (details.length > _maximumTextLength || days.length > 200) return null;
-    if (times is! String || times.length > 1000) return null;
-    if (times.split(',').any((time) => !_isClockTime(time.trim()))) {
-      if (times.trim().isNotEmpty) return null;
-    }
-    return {'name': name, 'details': details, 'days': days, 'times': times};
+    if (!_areClockTimes(times)) return null;
+    if (jsonEncode(value).length > _maximumMedicationLength) return null;
+    return {
+      // Fields of a later version stay.
+      for (final MapEntry(key: field, value: content) in value.entries)
+        if (!const {'id', 'starts_at', 'earlier', 'ends_at'}.contains(field))
+          field: content,
+      'name': name,
+      'details': details,
+      'days': days,
+      'times': times,
+      ..._scheduleDates(value),
+    };
   }
+
+  /// The most text that one medication may have. The account refuses more.
+  static const int _maximumMedicationLength = 9000;
+
+  /// Since when the schedule applies, what it replaced, and when it ended. The
+  /// medication is still usable without them, so damaged ones are left out.
+  static Map<String, dynamic> _scheduleDates(Map<String, dynamic> value) {
+    final earlier = value['earlier'] ?? const <Object?>[];
+    final isReadable =
+        (value['starts_at'] == null || _moment(value['starts_at']) != null) &&
+        earlier is List &&
+        earlier.length <= _maximumEarlier &&
+        earlier.every(
+          (item) =>
+              item is Map<String, dynamic> &&
+              _moment(item['until']) != null &&
+              item['days'] is String &&
+              (item['days'] as String).length <= 200 &&
+              _areClockTimes(item['times']),
+        );
+    return {
+      // Without one of the two, the app would show doses as not recorded that
+      // were never scheduled.
+      if (isReadable) ...{
+        'starts_at': ?value['starts_at'],
+        if (earlier.isNotEmpty) 'earlier': earlier,
+      },
+      if (_moment(value['ends_at']) != null) 'ends_at': value['ends_at'],
+    };
+  }
+
+  /// Whether [value] is the text of dose times, such as "08:00,13:30". It is
+  /// empty for a medication without set times.
+  static bool _areClockTimes(Object? value) =>
+      value is String &&
+      value.length <= 1000 &&
+      (value.trim().isEmpty ||
+          value.split(',').every((time) => _isClockTime(time.trim())));
 
   static bool _isClockTime(String text) {
     final match = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(text);

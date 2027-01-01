@@ -22,18 +22,20 @@ const List<double> repPhase = <double>[
 /// A fully visible, well-framed detection whose arms are raised to
 /// [angleDegrees] from the trunk.
 ///
+/// The arms are bent, which the coach comments on, unless [straightArms] is set.
 /// Built analytically rather than replayed from a recording so that a test's
 /// expected range of motion is exact and independent of any device.
 MotionPoseSample armRaiseSample(
   double angleDegrees,
   int timestampMs, {
   bool wellFramed = true,
+  bool straightArms = false,
+  int people = 1,
 }) {
   final List<MotionPoseLandmark> normalized = _framedNormalizedLandmarks();
   if (!wellFramed) {
-    // A framing landmark above the picture classifies the frame as
-    // showMoreBody without touching the world-space measurement.
-    normalized[0] = const MotionPoseLandmark(
+    // A hip outside the picture makes the frame ask for more of the body.
+    normalized[23] = const MotionPoseLandmark(
       x: 0.5,
       y: -0.2,
       z: 0,
@@ -79,6 +81,19 @@ MotionPoseSample armRaiseSample(
     visibility: 1,
     presence: 1,
   );
+  for (final int elbow in <int>[
+    if (straightArms) ...<int>[13, 14],
+  ]) {
+    final MotionPoseLandmark shoulder = world[elbow - 2];
+    final MotionPoseLandmark wrist = world[elbow + 2];
+    world[elbow] = MotionPoseLandmark(
+      x: (shoulder.x + wrist.x) / 2,
+      y: (shoulder.y + wrist.y) / 2,
+      z: 0,
+      visibility: 1,
+      presence: 1,
+    );
+  }
   world[23] = const MotionPoseLandmark(
     x: -0.2,
     y: 0,
@@ -100,11 +115,40 @@ MotionPoseSample armRaiseSample(
       normalizedLandmarks: normalized,
       worldLandmarks: world,
       inferenceMs: 8,
+      poseCount: people,
     ),
     frameWidth: 480,
     frameHeight: 640,
   );
 }
+
+/// The person of [armRaiseSample] at rest, with one hand above the shoulder.
+MotionPoseSample raisedHandSample(int timestampMs) {
+  final MotionPoseSample rest = armRaiseSample(10, timestampMs);
+  MotionPoseLandmark at(double x, double y) =>
+      MotionPoseLandmark(x: x, y: y, z: 0, visibility: 1, presence: 1);
+  return MotionPoseSample(
+    detection: MotionPoseDetection(
+      timestampMs: timestampMs,
+      normalizedLandmarks: <MotionPoseLandmark>[
+        ...rest.detection.normalizedLandmarks!,
+      ]..[16] = at(0.76, 0.14),
+      worldLandmarks: <MotionPoseLandmark>[...rest.detection.worldLandmarks!]
+        ..[16] = at(0.35, -0.95),
+      inferenceMs: 8,
+      poseCount: 1,
+    ),
+    frameWidth: rest.frameWidth,
+    frameHeight: rest.frameHeight,
+  );
+}
+
+/// A camera frame with nobody in it.
+MotionPoseSample emptySample(int timestampMs) => MotionPoseSample(
+  detection: MotionPoseDetection.empty(timestampMs: timestampMs),
+  frameWidth: 480,
+  frameHeight: 640,
+);
 
 /// Normalized landmarks that satisfy the framing check: everything visible,
 /// inside the frame, and far enough apart to read as close enough.

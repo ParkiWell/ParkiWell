@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../theme/app_theme.dart';
+import 'app_page.dart' show scaledIconSize;
 
 /// True when text is large enough that content placed side by side no longer
 /// fits, from about 1.4 times the default.
@@ -16,6 +17,9 @@ bool usesLargeText(BuildContext context) =>
 /// The largest scale, up to [scaler], at which every word of [texts] fits a
 /// line [width] wide. A word that is wider than its line breaks in the middle,
 /// and "medication" on one line with "s" on the next is hard to read.
+///
+/// The parts of a compound such as "Carbidopa-Levodopa" or "Carbidopa/levodopa"
+/// are words. The hyphen or slash stays at the end of the first part.
 TextScaler wholeWordScaler(
   BuildContext context, {
   required Iterable<String> texts,
@@ -24,49 +28,123 @@ TextScaler wholeWordScaler(
   TextScaler? scaler,
 }) {
   final wanted = scaler ?? MediaQuery.textScalerOf(context);
-  final merged = DefaultTextStyle.of(context).style.merge(style);
-  double longest = 0;
-  for (final text in texts) {
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: merged),
-      textDirection: Directionality.of(context),
-      textScaler: wanted,
-    )..layout();
-    longest = math.max(longest, painter.minIntrinsicWidth);
-    painter.dispose();
+  var merged = DefaultTextStyle.of(context).style.merge(style);
+  // A Text draws this way when no AccessibilityScope handles Bold Text.
+  if (MediaQuery.boldTextOf(context)) {
+    merged = merged.copyWith(fontWeight: FontWeight.bold);
   }
-  if (longest <= width || width <= 0) return wanted;
+  // Each word on a line of its own, so the widest line is the widest word.
+  final lines = [for (final text in texts) text.replaceAll(_wordEnd, '\n')];
+  double widestWord(TextScaler scaler) {
+    var widest = 0.0;
+    for (final line in lines) {
+      final painter = TextPainter(
+        text: TextSpan(text: line, style: merged),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+      )..layout();
+      widest = math.max(widest, painter.width);
+      painter.dispose();
+    }
+    return widest;
+  }
+
+  if (width <= 0) return wanted;
   final size = merged.fontSize ?? 14;
-  // One percent of slack covers the rounding of glyph widths.
-  return TextScaler.linear(
-    wanted.scale(size) / size * (width / longest) * 0.99,
-  );
+  var fitting = wanted;
+  // The space between letters does not shrink with them, so a long word can need
+  // a second step.
+  for (var step = 0; step < 4; step++) {
+    final widest = widestWord(fitting);
+    if (widest <= width) break;
+    // One percent of slack covers the rounding of glyph widths.
+    fitting = TextScaler.linear(
+      fitting.scale(size) / size * (width / widest) * 0.99,
+    );
+  }
+  return fitting;
 }
+
+/// The places where a line may end: white space, a soft break, and after a hyphen
+/// or a slash between letters. A line never ends at a no-break space, so the
+/// words on both sides of one count as a single word.
+final RegExp _wordEnd = RegExp(
+  r'(?:[^\S\u00A0\u202F]|\u200B)+|(?<=\p{L}[-/])(?=\p{L})',
+  unicode: true,
+);
 
 /// A title that wraps between words. It grows with the text size of the phone
 /// and stops where its longest word fills the line.
 class WholeWordText extends StatelessWidget {
-  const WholeWordText(this.text, {super.key, this.style});
+  const WholeWordText(
+    this.text, {
+    super.key,
+    this.style,
+    this.maxHeight,
+    this.semanticsLabel,
+  });
 
   final String text;
   final TextStyle? style;
 
+  /// Read in place of [text].
+  final String? semanticsLabel;
+
+  /// With large text, the title also stops growing at this height, so that the
+  /// button under it stays in the first view. It keeps at least 1.6 times its
+  /// ordinary size and is then taller if it has to be.
+  final double? maxHeight;
+
+  static const double _smallestGrowth = 1.6;
+
   @override
   Widget build(BuildContext context) {
     // Words are far narrower than the screen at ordinary sizes.
-    if (!usesLargeText(context)) return Text(text, style: style);
+    if (!usesLargeText(context)) {
+      return Text(text, style: style, semanticsLabel: semanticsLabel);
+    }
     return LayoutBuilder(
-      builder: (context, box) => Text(
-        text,
-        style: style,
-        textScaler: wholeWordScaler(
+      builder: (context, box) {
+        final scaler = wholeWordScaler(
           context,
           texts: [text],
           style: style,
           width: box.maxWidth,
-        ),
-      ),
+        );
+        return Text(
+          text,
+          style: style,
+          semanticsLabel: semanticsLabel,
+          textScaler: maxHeight == null
+              ? scaler
+              : _within(context, scaler, box.maxWidth, maxHeight!),
+        );
+      },
     );
+  }
+
+  TextScaler _within(
+    BuildContext context,
+    TextScaler scaler,
+    double width,
+    double height,
+  ) {
+    final merged = DefaultTextStyle.of(context).style.merge(style);
+    final size = merged.fontSize ?? 14;
+    var growth = scaler.scale(size) / size;
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: merged),
+      textDirection: Directionality.of(context),
+      textScaler: TextScaler.linear(growth),
+    )..layout(maxWidth: width);
+    while (painter.height > height && growth > _smallestGrowth) {
+      growth = math.max(_smallestGrowth, growth - 0.1);
+      painter
+        ..textScaler = TextScaler.linear(growth)
+        ..layout(maxWidth: width);
+    }
+    painter.dispose();
+    return TextScaler.linear(growth);
   }
 }
 
@@ -291,21 +369,68 @@ class _RenderAdaptiveRow extends RenderBox
       defaultPaint(context, offset);
 }
 
-/// Short facts about one thing, such as "3–5 repetitions · Seated". At large
-/// text sizes each fact takes its own line.
-class MetadataLine extends StatelessWidget {
-  const MetadataLine(this.facts, {super.key, this.style});
+/// One short fact, such as "Seated", and the picture that stands for it.
+typedef Fact = (IconData? icon, String text);
 
-  final List<String> facts;
+/// Short facts about one thing, such as "Seated" and "3 to 5 repetitions".
+///
+/// Each fact has an icon of its own, which sets it apart from the next one, and
+/// wraps as a whole. Without icons, each fact takes a line of its own.
+class FactsLine extends StatelessWidget {
+  const FactsLine(this.facts, {super.key, this.style, this.color});
+
+  /// Facts that need no picture, one below the other.
+  FactsLine.lines(Iterable<String> lines, {super.key, this.style, this.color})
+    : facts = [for (final line in lines) (null, line)];
+
+  final List<Fact> facts;
   final TextStyle? style;
 
+  /// The color of the icons. They only support the words.
+  final Color? color;
+
   @override
-  Widget build(BuildContext context) => Text(
-    facts.join(usesLargeText(context) ? '\n' : ' · '),
-    // The dot would be read aloud as a word.
-    semanticsLabel: facts.join(', '),
-    style: style ?? Theme.of(context).textTheme.bodyMedium,
-  );
+  Widget build(BuildContext context) {
+    final style = (this.style ?? Theme.of(context).textTheme.bodyMedium)!;
+    // The icon is as tall as the first line, so it stands on its middle.
+    final line =
+        MediaQuery.textScalerOf(context).scale(style.fontSize ?? 16) *
+        (style.height ?? 1.4);
+    final children = [
+      for (final (icon, text) in facts)
+        if (icon == null)
+          WholeWordText(text, style: style)
+        else
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                height: line,
+                child: Icon(
+                  icon,
+                  size: scaledIconSize(context, 20),
+                  color: color ?? context.colors.textTertiary,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(child: WholeWordText(text, style: style)),
+            ],
+          ),
+    ];
+    if (facts.every((fact) => fact.$1 == null)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: children,
+      );
+    }
+    return Wrap(
+      spacing: AppSpace.s4,
+      runSpacing: AppSpace.s1,
+      children: children,
+    );
+  }
 }
 
 /// Credit for a video or a picture. It stays small next to the content it

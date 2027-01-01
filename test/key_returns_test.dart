@@ -35,6 +35,11 @@ void main() {
           'removed': ['Drooling'],
         }),
       ),
+      'parkiwell_community_cache_v1': await store.seal(
+        jsonEncode({
+          'drafts': {'post': 'Half a post', 'comment:a': 'Old words'},
+        }),
+      ),
       'parkiwell_local_cache_v1': await store.seal(
         jsonEncode({
           'version': 1,
@@ -74,8 +79,11 @@ void main() {
     expect(singleton.log, isEmpty);
     expect(symptoms.names, isEmpty);
     BackupStatus status() =>
-        describeBackup(readAccountSnapshot(), DateTime.now());
+        describeBackup(readAccountSnapshot(), DateTime.now(), is24Hour: false);
     expect(status().title, "Some records can't be opened");
+    // Writing now must not replace the drafts that cannot be opened yet.
+    await singleton.saveCommunityDraft('comment:a', 'New words');
+    expect(singleton.communityDraft('post'), isEmpty);
 
     FlutterSecureStoragePlatform.instance = platform;
     await symptoms.add('Dizziness');
@@ -87,9 +95,11 @@ void main() {
     await singleton.syncPendingMutations();
 
     expect(singleton.logIDs.toSet(), {'early', 'change-1', 'change-2'});
+    expect(singleton.communityDraft('post'), 'Half a post');
+    expect(singleton.communityDraft('comment:a'), 'New words');
     expect(symptoms.names.toSet(), {'Hand cramps', 'Dizziness'});
     expect(symptoms.known, contains('Drooling'));
-    expect(status().title, 'Records stored on this device');
+    expect(status().title, 'Stored only on this device');
     expect(prefs.getKeys().where((key) => key.contains('unopened')), isEmpty);
   });
 }

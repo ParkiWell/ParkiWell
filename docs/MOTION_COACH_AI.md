@@ -44,7 +44,9 @@ code:
   each one an identifier, such as `exercise_1.pace_score`. It adds one earlier
   score of the same routine when the same engine version measured it. Names,
   dates, identifiers, and written feedback are left out, and so are the counts
-  of an exercise that the camera could not measure.
+  of an exercise that the camera could not measure. An exercise that was
+  skipped or never started is left out completely, and the others are numbered
+  in the order they were done.
 - `prompt.ts` asks for structured output. Each sentence comes with a list that
   ties every number in it to one measurement.
 - `validate.ts` accepts a sentence only when it has one of a few fixed forms and
@@ -60,8 +62,11 @@ code:
 - The database permits up to 20 generation attempts per account in a rolling
   24 hours, with a one-minute cooldown and up to three attempts per session.
 
-The app shows a summary only when the reply names its version. In every other
-case it writes a short summary from the measurements on the device
+The app asks for a summary only when every exercise of the session was at least
+started and the current engine measured it. Otherwise an earlier version of the
+function, or a score that this app corrects when it reads it, could contradict
+the results page. The app shows a summary only when the reply names its version.
+In every other case it writes a short summary from the measurements on the device
 (`measuredSessionSummary` in `motion_ai_summary_card.dart`) and says that it
 was not written by AI.
 

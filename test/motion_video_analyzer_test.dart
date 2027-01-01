@@ -144,7 +144,7 @@ void main() {
     expect(video.samples.first.frameWidth, 480);
 
     final ExerciseSpec spec = exerciseSpecById('sit_to_stand');
-    final List<PoseFrame> frames = video.framesFor(spec);
+    final List<PoseFrame> frames = video.frames;
     expect(frames.map((f) => f.landmarks != null), [true, true, true, false]);
     expect(video.framingProblemFor(spec), MotionFramingStatus.lookingForPerson);
     expect(video.framingProblemFor(spec, requiredCoverage: 0.7), isNull);
@@ -507,12 +507,135 @@ void main() {
       expect(noseX(await detect(subject, 2500)), 0.1);
     });
 
-    test('two people of similar size are still reported as two', () async {
-      final subject = await bridge([
-        _frame(0, [_person(x: 0.2), _person(x: 0.8, torso: 0.29)]),
-      ]);
-      final MotionPoseDetection detection = await detect(subject, 0);
-      expect(assessFraming(detection), MotionFramingStatus.multiplePeople);
+    test('two people of similar size are reported as two when both or neither '
+        'are in the middle', () async {
+      for (final (double, double) places in <(double, double)>[
+        (0.2, 0.8),
+        (0.4, 0.62),
+      ]) {
+        final subject = await bridge([
+          _frame(0, [
+            _person(x: places.$1),
+            _person(x: places.$2, torso: 0.29),
+          ]),
+        ]);
+        final MotionPoseDetection detection = await detect(subject, 0);
+        expect(
+          assessFraming(
+            detection,
+            exerciseSpecById('seated_bilateral_lateral_arm_raise'),
+          ).status,
+          MotionFramingStatus.multiplePeople,
+        );
+      }
+    });
+
+    test(
+      'follows the person in the middle and not a helper beside them',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        final person = _person(x: 0.45);
+        final helper = _person(x: 0.85, torso: 0.32);
+        final subject = await bridge([
+          _frame(0, [helper, person]),
+          _frame(66, [person, helper]),
+          // The helper reaches over. The person is still the one to follow.
+          _frame(132, [_person(x: 0.66, torso: 0.32), person]),
+          _frame(198, [helper]),
+        ]);
+        double? noseX(MotionPoseDetection d) => d.normalizedLandmarks?[0].x;
+        for (final int ms in <int>[0, 66, 132]) {
+          final MotionPoseDetection detection = await detect(subject, ms);
+          expect(noseX(detection), 0.45);
+          expect(detection.poseCount, 1);
+        }
+        expect(noseX(await detect(subject, 198)), isNull);
+      },
+    );
+
+    group('during an exercise', () {
+      late MotionMainPersonLock lock;
+      late int now;
+      setUp(() {
+        lock = MotionMainPersonLock();
+        now = 0;
+      });
+
+      /// The nose of the person who is measured, after [ms] of these people.
+      double? watch(
+        List<({double x, double y, double torso})> people, {
+        int ms = 66,
+      }) {
+        MotionPoseDetection? found;
+        for (int passed = 0; passed < ms; passed += 66) {
+          now += 66;
+          found = lock.select(
+            <MotionPoseDetection>[
+              for (final (:double x, :double y, :double torso) in people)
+                MotionPoseDetection.fromMap(<String, Object?>{
+                  'timestampMs': now,
+                  'poseCount': 1,
+                  'landmarks': <Map<String, Object?>>[
+                    for (final Map<String, Object?> mark in _landmarks(
+                      x: x,
+                      torso: torso,
+                    ))
+                      <String, Object?>{
+                        ...mark,
+                        'y': (mark['y']! as double) + y,
+                      },
+                  ],
+                }),
+            ],
+            timestampMs: now,
+            aspectRatio: 0.75,
+          );
+        }
+        return found?.normalizedLandmarks?[0].x;
+      }
+
+      const person = (x: 0.5, y: 0.0, torso: 0.3);
+      const helper = (x: 0.8, y: 0.0, torso: 0.3);
+
+      test('a helper who stays is never measured', () {
+        expect(watch(const [person, helper]), 0.5);
+        lock.isHeld = true;
+        expect(watch(const [person, helper], ms: 2000), 0.5);
+        for (int second = 0; second < 10; second += 1) {
+          expect(watch(const [helper], ms: 1000), isNull);
+        }
+        // Taking the place of the person changes nothing.
+        for (final double x in const <double>[0.7, 0.6, 0.5]) {
+          expect(watch([(x: x, y: 0.0, torso: 0.3)]), isNull);
+        }
+        // The camera may choose again once the exercise is paused.
+        lock.isHeld = false;
+        expect(watch(const [helper]), 0.8);
+      });
+
+      test('someone who comes in later is not measured either', () {
+        expect(watch(const [person]), 0.5);
+        lock.isHeld = true;
+        expect(watch(const [], ms: 2000), isNull);
+        expect(watch(const [helper], ms: 1000), isNull);
+        expect(watch(const [person, helper]), 0.5);
+      });
+
+      test('the person is found again at once', () {
+        expect(watch(const [person, helper]), 0.5);
+        lock.isHeld = true;
+        // Turned away for a moment, and a little to the side afterwards.
+        expect(watch(const [helper], ms: 700), isNull);
+        expect(watch(const [(x: 0.56, y: 0.02, torso: 0.28), helper]), 0.56);
+        // Back in the chair after a longer absence.
+        expect(watch(const [], ms: 5000), isNull);
+        expect(watch(const [(x: 0.52, y: 0.02, torso: 0.31)]), 0.52);
+        // Standing up moves the whole body within a second.
+        for (int step = 0; step <= 12; step += 1) {
+          expect(watch([(x: 0.52, y: -0.02 * step, torso: 0.3), helper]), 0.52);
+        }
+      });
     });
   });
 }

@@ -1,36 +1,38 @@
 import 'package:flutter/material.dart';
 
+import '../motion_coach/figure/motion_figure.dart';
 import '../motion_coach/motion_analysis.dart' show motionCoachAvailable;
-import '../services/feature_flags.dart';
+import '../motion_coach/motion_exercise_catalog.dart';
+import '../motion_coach/motion_exercise_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import '../widgets/adaptive_layout.dart';
 import '../widgets/app_page.dart';
 import '../widgets/canvas_rows.dart';
 import '../widgets/floating_tabs_view.dart';
 import '../widgets/liquid_glass.dart' show SectionHeading;
-import '../widgets/modern_button.dart';
-import '../widgets/motion_coach_entry.dart' show openMotionCoach;
-import '../widgets/recovery_lesson_card.dart';
+import '../widgets/motion_coach_entry.dart'
+    show motionCoachIntro, openMotionCoach;
+import '../widgets/practice_card.dart';
 import '../widgets/reveal.dart';
-import '../widgets/silk.dart';
 import 'exercise.dart';
 import 'recovery_data.dart';
-import 'session_thumbnail.dart';
 import 'speech.dart';
+import 'suggested_video_card.dart';
 import 'week_panel.dart';
+import '../motion_coach/motion_exercise_facts.dart';
 
-/// The Plan view: a suggested session, the ways to browse, the week so far, and
-/// more sessions.
+/// The Plan view: one practice to start with, the week so far, and every way to
+/// practice.
 ///
-/// The browse rows come right after the suggestion, so that every kind of
-/// practice is in reach without scrolling on most phones.
+/// The card at the top has the one filled button of the page. It holds a Motion
+/// Coach exercise, or a video for someone who put speech first.
 class RecoveryPlanView extends StatelessWidget {
   final RecoverySnapshot data;
-  final ValueChanged<GuidedSession> onStart;
+  final ValueChanged<GuidedSession> onOpen;
   final VoidCallback onEditGoal;
+
+  /// Records a session that was done away from the app.
   final VoidCallback onLog;
-  final GlobalKey? editGoalKey;
 
   /// True on the first visit, when the page brings its content in once.
   final bool animateIn;
@@ -38,239 +40,169 @@ class RecoveryPlanView extends StatelessWidget {
   const RecoveryPlanView({
     super.key,
     required this.data,
-    required this.onStart,
+    required this.onOpen,
     required this.onEditGoal,
     required this.onLog,
     required this.animateIn,
-    this.editGoalKey,
   });
 
   Widget _entrance(Widget child, {Duration delay = Duration.zero}) =>
       animateIn ? Reveal(delay: delay, child: child) : child;
 
   @override
-  Widget build(BuildContext context) {
-    final next = data.plan.firstOrNull;
-    final later = data.plan.skip(1).toList(growable: false);
-
-    return CustomScrollView(
-      key: const PageStorageKey('recovery-plan-scroll'),
-      physics: const BouncingScrollPhysics(),
-      slivers: [
-        const FloatingTabsInset(),
-        SliverPadding(
-          padding: pagePadding(context).copyWith(top: 0),
-          // The plan has a fixed, short length. One box keeps its entrance
-          // from replaying when a part scrolls out and back.
-          sliver: SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (next != null) ...[
-                  _entrance(
-                    _SuggestedSession(
-                      session: next,
-                      reason: data.planReason,
-                      onStart: onStart,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.section),
-                ],
-                const SectionHeading(title: 'Browse sessions'),
-                const SizedBox(height: AppSpace.s1),
-                const _BrowseRows(),
-                const SizedBox(height: AppSpace.section),
+  Widget build(BuildContext context) => PageScroll.slivers(
+    key: const PageStorageKey('recovery-plan-scroll'),
+    physics: const BouncingScrollPhysics(),
+    slivers: [
+      const FloatingTabsInset(),
+      SliverPadding(
+        padding: pagePadding(context).copyWith(top: 0),
+        // The plan has a fixed, short length. One box keeps its entrance
+        // from replaying when a part scrolls out and back.
+        sliver: WholePageSliver(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (data.leadExercise case final exercise?)
                 _entrance(
-                  WeekPanel(
-                    week: data.week,
-                    onEditGoal: onEditGoal,
-                    onLog: onLog,
-                    editGoalKey: editGoalKey,
+                  _SuggestedExercise(
+                    exercise: exercise,
+                    isFirst: data.coach.next == null,
+                    doneToday: data.coach.doneToday,
                   ),
-                  delay: const Duration(milliseconds: 90),
+                )
+              else if (data.leadVideo case final video?)
+                _entrance(
+                  SuggestedVideoCard(
+                    session: video,
+                    onOpen: () => onOpen(video),
+                  ),
                 ),
-                if (later.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.section),
-                  const SectionHeading(
-                    title: 'More sessions to explore',
-                    description:
-                        "Based on your weekly goals and the sessions you've "
-                        'completed least often.',
-                  ),
-                  const SizedBox(height: AppSpace.s2),
-                  for (final session in later)
-                    RecoveryLessonCard(
-                      session: session,
-                      showKind: true,
-                      onStart: () => onStart(session),
-                    ),
-                ],
-              ],
-            ),
+              const SizedBox(height: AppSpace.s6),
+              _entrance(
+                WeekPanel(
+                  week: data.week,
+                  kinds: data.kinds,
+                  onEditGoal: onEditGoal,
+                  onLog: onLog,
+                ),
+                delay: const Duration(milliseconds: 90),
+              ),
+              const SizedBox(height: AppSpace.s6),
+              const SectionHeading(title: 'Exercises and videos'),
+              const SizedBox(height: AppSpace.s1),
+              _Ways(kinds: data.kinds),
+            ],
           ),
         ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
 }
 
-class _SuggestedSession extends StatelessWidget {
-  final GuidedSession session;
-  final String reason;
-  final ValueChanged<GuidedSession> onStart;
+/// The Motion Coach exercise to do next. The list of ways below it opens all
+/// exercises, so the card has one button.
+class _SuggestedExercise extends StatelessWidget {
+  final MotionExerciseDefinition exercise;
 
-  const _SuggestedSession({
-    required this.session,
-    required this.reason,
-    required this.onStart,
+  /// Before the first exercise, the card also says what Motion Coach is.
+  final bool isFirst;
+  final String? doneToday;
+
+  const _SuggestedExercise({
+    required this.exercise,
+    required this.isFirst,
+    required this.doneToday,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final muted = Colors.white.withValues(alpha: 0.92);
-    final largeText = usesLargeText(context);
-    final why = Text(
-      reason,
-      style: textTheme.bodyMedium?.copyWith(color: muted),
-    );
-    final words = Semantics(
-      header: true,
-      label:
-          'Suggested session. ${session.title}. '
-          '${session.spokenSummary}',
-      excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Suggested session',
-            style: textTheme.bodyMedium?.copyWith(color: muted),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            session.title,
-            style: textTheme.headlineSmall?.copyWith(color: Colors.white),
-          ),
-          const SizedBox(height: AppSpace.s1),
-          MetadataLine([
-            session.kind.label,
-            ?session.lengthLabel,
-          ], style: textTheme.bodyMedium?.copyWith(color: Colors.white)),
-        ],
+  Widget build(BuildContext context) => PracticeCard(
+    picture: MotionFigure.still(exercise: exercise, onStage: false),
+    title: 'Motion Coach',
+    intro: isFirst ? motionCoachIntro : null,
+    next: exercise.shortTitle,
+    facts: exerciseFacts(exercise),
+    doneToday: doneToday,
+    isFilled: true,
+    main: PracticeAction(
+      'View exercise',
+      () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => MotionExercisePage(exercise: exercise),
+        ),
       ),
-    );
-
-    return HeroSurface(
-      seed: session.kind == PracticeKind.speech ? 2.4 : 1.3,
-      padding: const EdgeInsets.all(AppSpace.card),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Large text needs the width of the picture and puts the reason
-          // last, so that the title and the button share the first screen.
-          if (largeText)
-            words
-          else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: words),
-                const SizedBox(width: AppSpace.s4),
-                _FramedPicture(session: session),
-              ],
-            ),
-          if (!largeText) ...[const SizedBox(height: AppSpace.s3), why],
-          const SizedBox(height: AppSpace.s4),
-          ModernButton(
-            text: 'Start session',
-            icon: AppIcons.play,
-            backgroundColor: Colors.white,
-            textColor: SilkPalette.card.deep,
-            onPressed: () => onStart(session),
-          ),
-          if (largeText) ...[const SizedBox(height: AppSpace.s4), why],
-        ],
-      ),
-    );
-  }
-}
-
-/// The still of the session as a small print laid on the silk.
-class _FramedPicture extends StatelessWidget {
-  final GuidedSession session;
-
-  const _FramedPicture({required this.session});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 116,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        boxShadow: [
-          BoxShadow(
-            color: SilkPalette.card.deep.withValues(alpha: 0.5),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: SessionThumbnail(
-        videoId: session.videoId,
-        kind: session.kind,
-        borderRadius: AppRadius.control - 3,
-        background: SilkPalette.card.light,
-        glyphColor: Colors.white,
-      ),
-    );
-  }
-}
-
-class _BrowseRows extends StatelessWidget {
-  const _BrowseRows();
-
-  void _open(BuildContext context, Widget page) {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
-  }
-
-  Widget _glyph(BuildContext context, PracticeKind kind) => SizedBox(
-    width: 48,
-    child: Icon(kind.icon, size: 28, color: kind.colorOf(context.colors)),
+      semanticLabel: 'View exercise, ${exercise.shortTitle}',
+    ),
   );
+}
+
+/// Every way to practice, each with one name and one row.
+class _Ways extends StatelessWidget {
+  final List<PracticeKind> kinds;
+
+  const _Ways({required this.kinds});
 
   @override
-  Widget build(BuildContext context) {
-    // The Motion Coach row follows its feature flag, which can change while
-    // the tab is open.
-    return ListenableBuilder(
-      listenable: FeatureFlags.shared,
-      builder: (context, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (motionCoachAvailable)
-            CanvasRow(
-              leading: _glyph(context, PracticeKind.motionCoach),
-              title: 'Motion Coach',
-              subtitle: 'Exercises with camera feedback',
-              onTap: () => openMotionCoach(context),
-            ),
-          CanvasRow(
-            leading: _glyph(context, PracticeKind.movement),
-            title: 'Movement sessions',
-            subtitle: 'Videos for strength and balance',
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final kind in kinds)
+        if (kind == PracticeKind.speech)
+          _row(
+            context,
+            icon: PracticeKind.speech.icon,
+            color: context.colors.speech,
+            title: 'Speech videos',
+            subtitle: 'Voice exercises and speech lessons',
+            onTap: () => _open(context, const SpeechScreen()),
+          )
+        else ...[
+          // The card above already leads to Motion Coach, so the way that needs
+          // no camera comes first here.
+          _row(
+            context,
+            icon: PracticeKind.movement.icon,
+            title: 'Movement videos',
+            subtitle: 'Seated and standing workouts',
             onTap: () => _open(context, const ExerciseScreen()),
           ),
-          CanvasRow(
-            leading: _glyph(context, PracticeKind.speech),
-            title: 'Speech sessions',
-            subtitle: 'Videos for voice and clear speech',
-            onTap: () => _open(context, const SpeechScreen()),
-          ),
+          if (motionCoachAvailable) ...[
+            _row(
+              context,
+              icon: AppIcons.motionCoach,
+              title: 'Motion Coach exercises',
+              subtitle: 'Practice with or without the camera',
+              onTap: () => openMotionCoach(context),
+            ),
+            _row(
+              context,
+              icon: AppIcons.routine,
+              title: 'Motion Coach routines',
+              subtitle: 'Follow several exercises with camera feedback',
+              onTap: () => openMotionCoach(context, showsRoutines: true),
+            ),
+          ],
         ],
-      ),
-    );
-  }
+    ],
+  );
+
+  static void _open(BuildContext context, Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+  static Widget _row(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    Color? color,
+  }) => CanvasRow(
+    leading: SizedBox(
+      width: 40,
+      child: Icon(icon, size: 28, color: color ?? context.colors.movement),
+    ),
+    title: title,
+    subtitle: subtitle,
+    onTap: onTap,
+  );
 }

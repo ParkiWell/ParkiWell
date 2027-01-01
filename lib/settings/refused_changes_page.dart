@@ -4,11 +4,12 @@ import '../services/offline_sync_engine.dart';
 import '../singleton.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
+import '../utils/date_words.dart';
+import '../utils/words.dart';
 import '../widgets/adaptive_layout.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/app_page.dart';
 import '../widgets/modern_button.dart';
-import 'friendly_dates.dart';
 import 'settings_widgets.dart';
 
 /// Names a change the server refused, in the words of the app.
@@ -54,7 +55,7 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
   bool _retrying = false;
 
   static const String _failure =
-      "Couldn't save your choice. The changes are still stored on this "
+      "Couldn't save your choice. The changes are still saved on this "
       'device. Try again.';
 
   Future<void> _retry() async {
@@ -84,7 +85,7 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
       message:
           '${counted(_changes.length, 'change')} will never be saved to your '
           'account, and ${one ? 'it' : 'they'} may be removed from this device '
-          'the next time it updates from your account. This cannot be undone.',
+          "the next time it updates from your account. This can't be undone.",
       primary: const DialogChoice('Try again', false),
       others: const [
         DialogChoice('Stop backing up', true, isDestructive: true),
@@ -115,8 +116,7 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
         onPressed: _retry,
       ),
       body: Builder(
-        builder: (context) => ListView.separated(
-          padding: pagePadding(context),
+        builder: (context) => PageScroll.builder(
           itemCount: _changes.length + 2,
           separatorBuilder: (_, index) => index == 0 || index >= _changes.length
               ? const SizedBox(height: AppSpace.s6)
@@ -125,8 +125,8 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
             if (index == 0) {
               return SettingsText(
                 "${counted(_changes.length, 'change')} couldn't be backed up. "
-                '${_changes.length == 1 ? 'It is' : 'They are'} still stored '
-                'on this device.',
+                "${_changes.length == 1 ? "It's" : "They're"} still saved on "
+                'this device.',
               );
             }
             if (index == _changes.length + 1) {
@@ -151,10 +151,10 @@ class _RefusedChangesPageState extends State<RefusedChangesPage> {
                   children: [
                     Text(words.title, style: textTheme.titleMedium),
                     const SizedBox(height: AppSpace.s1),
-                    MetadataLine([
+                    FactsLine.lines([
                       ?words.kind,
                       '${words.action} '
-                          '${relativeMoment(change.clientUpdatedAt.toLocal(), now)}',
+                          '${relativeMoment(change.clientUpdatedAt.toLocal(), now, is24Hour: MediaQuery.alwaysUse24HourFormatOf(context))}',
                     ]),
                   ],
                 ),

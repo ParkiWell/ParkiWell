@@ -18,13 +18,23 @@ abstract interface class MotionCaptureDriver {
   double get aspectRatio;
 
   /// [onPersistentFailure] fires once if pose detection keeps throwing frame
-  /// after frame. Without it a broken detector is indistinguishable from "no
+  /// after frame, or when no measurement arrives for a few seconds. Without it
+  /// a broken detector or an interrupted camera is indistinguishable from "no
   /// person in view" and the screen waits forever.
   Future<void> initialize(
     MotionSampleCallback onSample, {
     VoidCallback? onPersistentFailure,
   });
   Widget buildPreview();
+
+  /// Turns the pose model off while nobody needs its answer, such as during a
+  /// pause. The camera stays open and its frames are dropped. It is on at
+  /// first.
+  void setMeasuring({required bool isOn});
+
+  /// Measures nobody but the person followed so far, also after they were out
+  /// of view. When it is off, as at first, someone else can take their place.
+  void keepPerson({required bool isOn});
 
   /// Start recording while frames keep arriving. When this throws, frames
   /// still arrive, so coaching can go on without a recording.
@@ -37,6 +47,53 @@ abstract interface class MotionCaptureDriver {
   Future<String> stopRecording();
   Future<void> cancelRecording();
   Future<void> dispose();
+}
+
+/// Notices that a running camera no longer delivers measurements.
+///
+/// A phone can take the camera away without an error, and a detector call can
+/// fail to return. Everything in a session runs on frames, so only a clock
+/// can tell.
+class MotionFrameWatch {
+  MotionFrameWatch(this._onSilence);
+
+  /// Whole seconds without a measurement before the camera counts as stopped.
+  static const int limitSeconds = 3;
+
+  /// The same while the camera changes over to recording.
+  static const int changeoverSeconds = 8;
+
+  final VoidCallback _onSilence;
+  Timer? _ticks;
+  int _limit = limitSeconds;
+  int _quietSeconds = 0;
+
+  /// Starts to watch, or starts over with a new [limit].
+  void start({int limit = limitSeconds}) {
+    _limit = limit;
+    _quietSeconds = 0;
+    _ticks ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      final AppLifecycleState? app = WidgetsBinding.instance.lifecycleState;
+      // The phone may hold the camera while a call or a system panel covers
+      // the app, and it gives the camera back afterwards.
+      if (app != null && app != AppLifecycleState.resumed) {
+        _quietSeconds = 0;
+        return;
+      }
+      _quietSeconds += 1;
+      if (_quietSeconds <= _limit) return;
+      stop();
+      _onSilence();
+    });
+  }
+
+  /// Call this for every measurement.
+  void onFrame() => _quietSeconds = 0;
+
+  void stop() {
+    _ticks?.cancel();
+    _ticks = null;
+  }
 }
 
 /// Internal signal that [CameraMotionCaptureDriver.dispose] ran while
@@ -57,6 +114,9 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
   final MotionPoseBridge _poseBridge;
   final AppLogger _logger = AppLogger();
   final Stopwatch _clock = Stopwatch();
+  late final MotionFrameWatch _watch = MotionFrameWatch(
+    () => _reportFailure('The camera stopped delivering frames'),
+  );
   CameraController? _camera;
   CameraDescription? _description;
   MotionSampleCallback? _onSample;
@@ -67,6 +127,7 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
   int _consecutiveDetectionFailures = 0;
   bool _persistentFailureReported = false;
   bool _processingFrame = false;
+  bool _isMeasuring = true;
   bool _disposed = false;
 
   @override
@@ -129,6 +190,36 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
     _throwIfDisposedDuringInitialize();
     _clock.start();
     await controller.startImageStream(_handleImage);
+    _throwIfDisposedDuringInitialize();
+    controller.addListener(_onCameraValue);
+    if (_isMeasuring) _watch.start();
+  }
+
+  @override
+  void setMeasuring({required bool isOn}) {
+    if (_isMeasuring == isOn || _disposed) return;
+    _isMeasuring = isOn;
+    if (!isOn) {
+      _watch.stop();
+    } else if (isInitialized && !_persistentFailureReported) {
+      _watch.start();
+    }
+  }
+
+  @override
+  void keepPerson({required bool isOn}) => _poseBridge.keepsPerson = isOn;
+
+  void _onCameraValue() {
+    final String? error = _camera?.value.errorDescription;
+    if (error != null) _reportFailure('The camera reported an error: $error');
+  }
+
+  void _reportFailure(String reason, [Object? error, StackTrace? stackTrace]) {
+    if (_persistentFailureReported || _disposed) return;
+    _persistentFailureReported = true;
+    _watch.stop();
+    _logger.error(reason, error, stackTrace);
+    _onPersistentFailure?.call();
   }
 
   /// Guard for every await inside [initialize]: [dispose] can run mid-flight
@@ -154,10 +245,11 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
 
   Future<void> _startRecording() async {
     final CameraController camera = _requireCamera();
-    if (camera.value.isStreamingImages) {
-      await camera.stopImageStream();
-    }
+    _watch.start(limit: MotionFrameWatch.changeoverSeconds);
     try {
+      if (camera.value.isStreamingImages) {
+        await camera.stopImageStream();
+      }
       await camera.startVideoRecording(
         onAvailable: _handleImage,
         enablePersistentRecording: false,
@@ -167,6 +259,10 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
         await camera.startImageStream(_handleImage);
       }
       rethrow;
+    } finally {
+      if (!_disposed && !_persistentFailureReported && _isMeasuring) {
+        _watch.start();
+      }
     }
   }
 
@@ -205,6 +301,8 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
   Future<void> _dispose() async {
     _disposed = true;
     _clock.stop();
+    _watch.stop();
+    _camera?.removeListener(_onCameraValue);
     _onSample = null;
     _onPersistentFailure = null;
     try {
@@ -250,7 +348,9 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
       (description?.sensorOrientation ?? 0).abs() % 180 == 90;
 
   Future<void> _handleImage(CameraImage image) async {
-    if (_processingFrame || _disposed || _onSample == null) return;
+    if (_processingFrame || _disposed || !_isMeasuring || _onSample == null) {
+      return;
+    }
     _processingFrame = true;
     final int timestampMs = _clock.elapsedMilliseconds;
     try {
@@ -262,7 +362,8 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
         timestampMs: timestampMs,
       );
       _consecutiveDetectionFailures = 0;
-      if (!_disposed) {
+      _watch.onFrame();
+      if (!_disposed && _isMeasuring) {
         final bool swapsDimensions = _swapsDimensions(description);
         _onSample?.call(
           MotionPoseSample(
@@ -274,25 +375,19 @@ class CameraMotionCaptureDriver implements MotionCaptureDriver {
       }
     } on Object catch (error, stackTrace) {
       _consecutiveDetectionFailures += 1;
+      _watch.onFrame();
       if (_consecutiveDetectionFailures == 1) {
         _logger.warning('Motion pose detection failed', error, stackTrace);
       }
-      if (_consecutiveDetectionFailures >= persistentFailureThreshold &&
-          !_persistentFailureReported &&
-          !_disposed) {
-        // Every frame is failing: without this, the detector being broken is
-        // indistinguishable from nobody standing in front of the camera and
-        // the screen waits on "Looking for you" forever.
-        _persistentFailureReported = true;
-        _logger.error(
+      if (_consecutiveDetectionFailures >= persistentFailureThreshold) {
+        _reportFailure(
           'Motion pose detection failed '
           '$_consecutiveDetectionFailures frames in a row',
           error,
           stackTrace,
         );
-        _onPersistentFailure?.call();
       }
-      if (!_disposed) {
+      if (!_disposed && _isMeasuring) {
         final bool swapsDimensions = _swapsDimensions(_description);
         _onSample?.call(
           MotionPoseSample(

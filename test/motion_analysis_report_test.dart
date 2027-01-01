@@ -18,9 +18,6 @@ void main() {
     String exerciseId,
   ) async => const MotionCoachAnalyzer().analyze(
     frames: frames,
-    width: 480,
-    height: 640,
-    runtime: 'mediapipe_tasks_test',
     template: await library.templateFor(exerciseId),
   );
 
@@ -30,17 +27,17 @@ void main() {
         _analytic(exercise.exerciseId),
         exercise.exerciseId,
       );
-      expect(result.needsSetupHelp, isFalse);
-      expect(result.repCount, greaterThanOrEqualTo(3));
-      expect(result.report!.hasMeasurements, isTrue);
-      expect(result.report!.repetitions, hasLength(result.repCount!));
-      expect(result.report!.plainText.split(' ').length, greaterThan(120));
-      expect(result.comparison!.match, ExerciseMatch.match);
+      final int counted = result.comparison.countedRepetitions;
+      expect(counted, greaterThanOrEqualTo(3));
+      expect(result.report.hasMeasurements, isTrue);
+      expect(result.report.repetitions, hasLength(counted));
+      expect(result.report.plainText.split(' ').length, greaterThan(120));
+      expect(result.comparison.match, ExerciseMatch.match);
       final Map<String, Object?> template = await library.templateFor(
         exercise.exerciseId,
       );
       expect(
-        result.report!.provenance,
+        result.report.provenance,
         (template['review']! as Map<String, Object?>)['status'] == 'measured'
             ? ReferenceProvenance.measuredFootage
             : ReferenceProvenance.draftModel,
@@ -53,10 +50,10 @@ void main() {
       _replay('seated_bilateral_lateral_arm_raise', 'nia'),
       'seated_bilateral_forward_reach',
     );
-    expect(result.needsSetupHelp, isTrue);
-    expect(result.rangeDegrees, isNull);
+    expect(result.report.hasMeasurements, isFalse);
+    expect(result.comparison.rangeRatio, isNull);
     expect(result.reasonCodes, contains('different_movement'));
-    expect(result.report!.plainText, contains('arm raises'));
+    expect(result.report.plainText, contains('arm raises'));
   });
 }
 

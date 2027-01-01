@@ -9,8 +9,6 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 const String motionPoseModelName = 'pose_landmarker_lite';
-const String motionPoseModelVersion =
-    'sha256:59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a';
 // Vendored into app assets: depending on another package's private asset
 // layout turned every dependency bump into a runtime integrity failure.
 const String _modelAsset = 'assets/motion/models/pose_landmarker_lite.task';
@@ -38,6 +36,9 @@ class MotionPoseBridge {
   final Future<String> Function() _modelPath;
   final MotionMainPersonLock _mainPerson = MotionMainPersonLock();
   bool _initialized = false;
+
+  /// See [MotionMainPersonLock.isHeld].
+  set keepsPerson(bool isOn) => _mainPerson.isHeld = isOn;
 
   Future<void> initialize() async {
     if (_initialized) return;
@@ -321,7 +322,13 @@ class MotionPoseLandmark {
 
 /// Torso position and size of one detected person, in units of image height.
 class MotionTorsoBox {
-  const MotionTorsoBox._(this._x, this._y, this.size, this.visibility);
+  const MotionTorsoBox._(
+    this._x,
+    this._y,
+    this.size,
+    this.visibility, {
+    required this.offCenter,
+  });
 
   /// Return null when the detection has no landmarks.
   static MotionTorsoBox? of(
@@ -345,6 +352,7 @@ class MotionTorsoBox {
               points[23].visibility +
               points[24].visibility) /
           4,
+      offCenter: ((shoulderX + hipX) / 2 / aspectRatio - 0.5).abs(),
     );
   }
 
@@ -352,6 +360,9 @@ class MotionTorsoBox {
   final double _y;
   final double size;
   final double visibility;
+
+  /// Distance from the middle of the picture, as a share of its width.
+  final double offCenter;
 
   /// How unlike the same person two boxes are. Zero is identical, and 1 is
   /// roughly one torso length of movement.
@@ -370,17 +381,39 @@ class MotionTorsoBox {
 /// Follows one person through live detections when others are in shot.
 ///
 /// The clearly larger person is chosen first and then followed by position.
-/// When nobody is clearly larger, the detection keeps its full pose count so
-/// the capture screen can ask for one person.
+/// Between people of similar size, it is the one in the middle, where the
+/// outline is, so a helper can stay beside the person. When that does not
+/// decide it, the detection keeps its full pose count so the capture screen
+/// can ask the person to stay in the middle.
 class MotionMainPersonLock {
   static const int _releaseAfterMs = 1500;
+
+  /// How long someone else is remembered while only the person is found.
+  static const int _forgetAfterMs = 3000;
+
+  /// Boxes that differ by less than this are in the same place. Each repetition
+  /// ends where it began, so the person returns to theirs after an absence.
+  static const double _samePlace = 0.5;
   static const double _clearlyLarger = 1.15;
   static const double _samePersonTwice = 0.2;
+
+  /// Two people at arm's length are about 0.3 apart at the usual distance.
+  static const double _middle = 0.17;
 
   MotionTorsoBox? _last;
   int _lastSeenMs = 0;
 
-  void reset() => _last = null;
+  /// Where the other people are, as far as they were seen beside the person.
+  List<({MotionTorsoBox box, int seenMs})> _others = const [];
+
+  /// Whether only the same person is followed, however long they are away. A
+  /// helper who stays in view, or who shows the movement, is then not measured.
+  bool isHeld = false;
+
+  void reset() {
+    _last = null;
+    _others = const [];
+  }
 
   MotionPoseDetection select(
     List<MotionPoseDetection> candidates, {
@@ -392,32 +425,84 @@ class MotionMainPersonLock {
       aspectRatio: aspectRatio,
     );
     final int gapMs = timestampMs - _lastSeenMs;
-    if (gapMs < 0 || gapMs > _releaseAfterMs) _last = null;
+    if (gapMs < 0 || (gapMs > _releaseAfterMs && !isHeld)) reset();
 
     final MotionTorsoBox? last = _last;
+    final bool isAway = gapMs > _releaseAfterMs;
+    if (last != null) _removeOthers(people, last, timestampMs, isAway);
     if (people.isEmpty) {
       return MotionPoseDetection.empty(timestampMs: timestampMs);
     }
+    final List<(MotionPoseDetection, MotionTorsoBox)> everyone = List.of(
+      people,
+    );
     if (last != null) {
       people.sort(
         (a, b) =>
             a.$2.differenceFrom(last).compareTo(b.$2.differenceFrom(last)),
       );
-      if (people.first.$2.differenceFrom(last) >
-          MotionTorsoBox.toleranceAfter(gapMs)) {
+      final double limit = isAway
+          ? _samePlace
+          : MotionTorsoBox.toleranceAfter(gapMs);
+      if (people.first.$2.differenceFrom(last) > limit) {
         // Only someone else is visible. Their movement must not be measured.
         return MotionPoseDetection.empty(timestampMs: timestampMs);
       }
     } else {
       people.sort((a, b) => b.$2.size.compareTo(a.$2.size));
-      if (people.length > 1 &&
-          people[0].$2.size < people[1].$2.size * _clearlyLarger) {
-        return people.first.$1._copy(poseCount: people.length);
+      final double largest = people.first.$2.size;
+      people.removeWhere(
+        (person) => largest >= person.$2.size * _clearlyLarger,
+      );
+      if (people.length > 1) {
+        people.sort((a, b) => a.$2.offCenter.compareTo(b.$2.offCenter));
+        if (people[0].$2.offCenter > _middle ||
+            people[1].$2.offCenter <= _middle) {
+          return people.first.$1._copy(poseCount: everyone.length);
+        }
       }
     }
-    _last = people.first.$2;
+    final MotionTorsoBox box = _last = people.first.$2;
     _lastSeenMs = timestampMs;
+    _others = [
+      for (final other in _others)
+        if (timestampMs - other.seenMs <= _forgetAfterMs) other,
+      // A box in the same place can be the person, found twice.
+      for (final (_, MotionTorsoBox other) in everyone)
+        if (other.differenceFrom(box) >= _samePlace)
+          (box: other, seenMs: timestampMs),
+    ];
     return people.first.$1;
+  }
+
+  /// Takes everyone out of [people] who is nearer to where someone else was
+  /// than to [last], where the person was. While the person [isAway], someone
+  /// else can also move to their place, and stays someone else there.
+  void _removeOthers(
+    List<(MotionPoseDetection, MotionTorsoBox)> people,
+    MotionTorsoBox last,
+    int timestampMs,
+    bool isAway,
+  ) {
+    _others = _others.map((other) {
+      people.sort(
+        (a, b) => a.$2
+            .differenceFrom(other.box)
+            .compareTo(b.$2.differenceFrom(other.box)),
+      );
+      final MotionTorsoBox? nearest = people.firstOrNull?.$2;
+      if (nearest == null) return other;
+      final int unseenMs = timestampMs - other.seenMs;
+      final double difference = nearest.differenceFrom(other.box);
+      final bool isNearer =
+          difference < nearest.differenceFrom(last) &&
+          difference <= MotionTorsoBox.toleranceAfter(unseenMs);
+      final bool isFollowed =
+          isAway && difference < _samePlace && unseenMs <= _releaseAfterMs;
+      if (!isNearer && !isFollowed) return other;
+      people.removeAt(0);
+      return (box: nearest, seenMs: timestampMs);
+    }).toList();
   }
 
   /// Pair each candidate with its torso and drop repeated detections of the

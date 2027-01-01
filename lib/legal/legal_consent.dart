@@ -1,46 +1,113 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show FocusSemanticEvent;
 
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptic_utils.dart';
 import '../widgets/adaptive_layout.dart';
+import '../widgets/app_modal.dart';
 import '../widgets/app_page.dart'
     show GroupedRow, GroupedSection, scaledIconSize;
 import '../widgets/modern_button.dart';
 import '../widgets/sheet_frame.dart';
 import 'legal_acceptance.dart';
+import 'legal_document.dart' show withdrawHealthConsentLabel;
 import 'legal_document_screen.dart';
 
-/// A box that a person checks to agree to [text].
+/// Finds an [AgreementBox] for [AgreementBox.allChecked].
+typedef AgreementKey = GlobalKey<AgreementBoxState>;
+
+/// A box that a person checks to agree to [text]. The whole row toggles it.
 ///
-/// The whole row toggles it. [error] appears under the text when someone
-/// continues without checking the box.
-class AgreementBox extends StatelessWidget {
+/// A page gives each box an [AgreementKey] and asks [allChecked] before it
+/// continues.
+class AgreementBox extends StatefulWidget {
   const AgreementBox({
     super.key,
     required this.text,
     required this.isChecked,
     required this.onChanged,
-    this.error,
   });
+
+  static const String error = 'Check the box to continue.';
 
   final String text;
   final bool isChecked;
   final ValueChanged<bool> onChanged;
-  final String? error;
+
+  /// Returns whether every one of [boxes] is checked. The page passes its own
+  /// answers, because a box shows the last one only after the next frame.
+  ///
+  /// The others show [error]. The page scrolls to the first of them, and a
+  /// screen reader goes there and reads it. The button that asks can be a
+  /// screen away from the box at large text.
+  static bool allChecked(Map<AgreementKey, bool> boxes) {
+    final missing = [
+      for (final MapEntry(key: box, value: isChecked) in boxes.entries)
+        if (!isChecked) box.currentState,
+    ];
+    if (missing.isEmpty) return true;
+    HapticUtils.error();
+    for (final box in missing) {
+      box?._showError();
+    }
+    unawaited(missing.first?._comeIntoView());
+    return false;
+  }
+
+  @override
+  State<AgreementBox> createState() => AgreementBoxState();
+}
+
+class AgreementBoxState extends State<AgreementBox> {
+  /// Whether someone tried to continue without this box.
+  bool _wasMissing = false;
+
+  void _showError() => setState(() => _wasMissing = true);
+
+  Future<void> _comeIntoView() async {
+    final frames = WidgetsBinding.instance;
+    // The error makes the box taller, so it has to be laid out first.
+    await frames.endOfFrame;
+    // The second pass matters for a box taller than the page. It brings back
+    // the top, where the error is.
+    for (final edge in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      if (!mounted) return;
+      await Scrollable.ensureVisible(
+        context,
+        alignmentPolicy: edge,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : AppMotion.standard,
+      );
+    }
+    // A screen reader can only go to what the last frame has put on screen.
+    await frames.endOfFrame;
+    if (!mounted) return;
+    context.findRenderObject()?.sendSemanticsEvent(const FocusSemanticEvent());
+  }
 
   @override
   Widget build(BuildContext context) {
+    final isChecked = widget.isChecked;
+    final hasError = _wasMissing && !isChecked;
     final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
     void toggle() {
       HapticUtils.selectionClick();
-      onChanged(!isChecked);
+      widget.onChanged(!isChecked);
     }
 
     return Semantics(
+      container: true,
       checked: isChecked,
-      label: [text, ?error].join(' '),
+      // The error comes first, because the agreement can be long.
+      label: [if (hasError) AgreementBox.error, widget.text].join(' '),
       onTap: toggle,
       excludeSemantics: true,
       child: Material(
@@ -48,8 +115,8 @@ class AgreementBox extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.control),
           side: BorderSide(
-            color: error != null ? colors.error : colors.border,
-            width: error != null ? 2 : 1.2,
+            color: hasError ? colors.error : colors.border,
+            width: hasError ? 2 : 1.2,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -60,6 +127,18 @@ class AgreementBox extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Above the text, because at large text a long agreement does
+                // not fit on the screen with it.
+                if (hasError) ...[
+                  Text(
+                    AgreementBox.error,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colors.error,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpace.s2),
+                ],
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -69,19 +148,11 @@ class AgreementBox extends StatelessWidget {
                       color: isChecked ? colors.primary : colors.textSecondary,
                     ),
                     const SizedBox(width: AppSpace.s3),
-                    Expanded(child: Text(text, style: textTheme.bodyMedium)),
+                    Expanded(
+                      child: Text(widget.text, style: textTheme.bodyMedium),
+                    ),
                   ],
                 ),
-                if (error case final error?) ...[
-                  const SizedBox(height: AppSpace.s2),
-                  Text(
-                    error,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colors.error,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
@@ -95,29 +166,30 @@ class AgreementBox extends StatelessWidget {
 class TermsAgreement extends StatelessWidget {
   const TermsAgreement({
     super.key,
+    required this.boxKey,
     required this.isChecked,
     required this.onChanged,
-    this.showError = false,
   });
 
   static const String text =
       'I am 18 or older, and I have read and agree to the Terms of Service '
       'and Privacy Policy.';
 
+  final AgreementKey boxKey;
   final bool isChecked;
   final ValueChanged<bool> onChanged;
-  final bool showError;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       AgreementBox(
+        key: boxKey,
         text: text,
         isChecked: isChecked,
         onChanged: onChanged,
-        error: showError && !isChecked ? 'Check the box to continue.' : null,
       ),
+      const SizedBox(height: AppSpace.s2),
       TextActionButton(
         text: usesLargeText(context)
             ? 'Read the documents'
@@ -131,11 +203,8 @@ class TermsAgreement extends StatelessWidget {
 /// Lists the documents that apply to everyone.
 void showLegalDocuments(BuildContext context) {
   HapticUtils.lightImpact();
-  showModalBottomSheet<void>(
+  showAppSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    constraints: const BoxConstraints(maxWidth: 560),
     builder: (sheet) => SheetFrame(
       title: 'Terms and privacy',
       child: SingleChildScrollView(
@@ -189,17 +258,14 @@ class AccountConsentForm extends StatefulWidget {
 
 class _AccountConsentFormState extends State<AccountConsentForm> {
   final bool _asksTerms = !LegalAcceptance.shared.hasAcceptedTerms;
+  final AgreementKey _healthBox = GlobalKey();
+  final AgreementKey _termsBox = GlobalKey();
   bool _terms = false;
   bool _health = false;
-  bool _showErrors = false;
 
   void _continue() {
-    if (!_health || (_asksTerms && !_terms)) {
-      HapticUtils.error();
-      setState(() => _showErrors = true);
-      return;
-    }
-    widget.onAgreed();
+    final answers = {_healthBox: _health, if (_asksTerms) _termsBox: _terms};
+    if (AgreementBox.allChecked(answers)) widget.onAgreed();
   }
 
   @override
@@ -210,9 +276,9 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: textTheme.titleSmall),
+          WholeWordText(title, style: textTheme.titleSmall),
           const SizedBox(height: 2),
-          Text(body, style: textTheme.bodyMedium),
+          WholeWordText(body, style: textTheme.bodyMedium),
         ],
       ),
     );
@@ -221,8 +287,8 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
       children: [
         Semantics(
           header: true,
-          child: Text(
-            'Health data in your account',
+          child: WholeWordText(
+            'How your health records are stored',
             style: textTheme.titleLarge,
           ),
         ),
@@ -234,9 +300,10 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
         ),
         fact(
           'Why',
-          'To back up your records and show them on your devices. '
-              '${widget.isMember ? 'Records already in your account stay '
-                        'there. New records are not uploaded until you agree.' : 'Nothing is stored online until you create an account '
+          'To back up your records and make them available across your '
+              'devices. '
+              '${widget.isMember ? "Records already in your account stay "
+                        "there. New records aren't uploaded until you agree." : 'Nothing is stored online until you create an account '
                         'or sign in.'}',
         ),
         fact(
@@ -246,24 +313,25 @@ class _AccountConsentFormState extends State<AccountConsentForm> {
         ),
         fact(
           'How to withdraw',
-          'In Settings, open Backup and data and choose Stop storing health '
-              'data online. This deletes your account and its online records. '
-              'Your records on this device are kept.',
+          'In Profile, open Backup and data and choose '
+              '"$withdrawHealthConsentLabel". This deletes your account, its '
+              'online records, and your community posts and comments. '
+              "You'll keep the records stored on this device.",
         ),
         AgreementBox(
+          key: _healthBox,
           text:
               'I consent to ParkiWell storing and using my health data as '
               'described here.',
           isChecked: _health,
           onChanged: (value) => setState(() => _health = value),
-          error: _showErrors && !_health ? 'Check the box to continue.' : null,
         ),
         const SizedBox(height: AppSpace.s3),
         if (_asksTerms)
           TermsAgreement(
+            boxKey: _termsBox,
             isChecked: _terms,
             onChanged: (value) => setState(() => _terms = value),
-            showError: _showErrors,
           ),
         const SizedBox(height: AppSpace.s3),
         ModernButton(text: 'Agree and continue', onPressed: _continue),

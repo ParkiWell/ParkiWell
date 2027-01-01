@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parkiwell/services/record_rows.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -53,18 +54,19 @@ void main() {
       expect(singleton.log[0][1], 'Tremor');
     });
 
-    test('updateLogEntryById preserves the entry id and re-sorts', () async {
+    test('saveLogs keeps the id of a changed entry and re-sorts', () async {
       await singleton.saveLog('08:00, 1 July 2026', 'Tremor', '3');
       await singleton.saveLog('09:30, 3 July 2026', 'Stiffness', '2');
       final tremorIndex = singleton.log.indexWhere((e) => e[1] == 'Tremor');
       final tremorId = singleton.logIDs[tremorIndex];
 
-      final updated = await singleton.updateLogEntryById(
-        tremorId,
-        '10:00, 4 July 2026',
-        'Tremor',
-        '5',
-      );
+      final updated = await singleton.saveLogs({
+        tremorId: SymptomRow.of(
+          time: '10:00, 4 July 2026',
+          symptom: 'Tremor',
+          severity: '5',
+        ),
+      });
 
       expect(updated, isTrue);
       final newIndex = singleton.log.indexWhere((e) => e[1] == 'Tremor');
@@ -114,6 +116,40 @@ void main() {
     );
   });
 
+  testWidgets('sorting the entries draws no screen', (tester) async {
+    singleton.log.addAll([
+      ['08:00, 1 July 2026', 'Tremor', 'Mild'],
+      ['09:30, 3 July 2026', 'Stiffness', 'Mild'],
+    ]);
+    singleton.logIDs.addAll(['a', 'b']);
+    var told = 0;
+    void count() => told += 1;
+    singleton.addListener(count);
+    addTearDown(() => singleton.removeListener(count));
+
+    singleton.sortTime();
+    await tester.pump();
+    expect(singleton.logIDs, ['b', 'a']);
+    expect(told, 0, reason: 'The save tells the screens after it is stored.');
+  });
+
+  test(
+    'entries of one minute keep their order, and unreadable ones go last',
+    () {
+      singleton.log.add(['some day', 'Pain', 'Mild']);
+      singleton.logIDs.add('unreadable');
+      for (var i = 0; i < 60; i++) {
+        singleton.log.add(['09:00, 1 July 2026', 'Tremor', 'Mild']);
+        singleton.logIDs.add('$i');
+      }
+      singleton.sortTime();
+      expect(singleton.logIDs, [
+        for (var i = 0; i < 60; i++) '$i',
+        'unreadable',
+      ]);
+    },
+  );
+
   group('two changes at the same time', () {
     setUp(() {
       for (final (index, name) in ['A', 'B', 'C'].indexed) {
@@ -134,7 +170,13 @@ void main() {
     test('an edit reaches its entry while another is deleted', () async {
       await Future.wait([
         singleton.deleteLogById('a'),
-        singleton.updateLogEntryById('b', '09:00, 2 July 2026', 'B2', '5'),
+        singleton.saveLogs({
+          'b': SymptomRow.of(
+            time: '09:00, 2 July 2026',
+            symptom: 'B2',
+            severity: '5',
+          ),
+        }),
       ]);
       expect(singleton.logIDs, ['b', 'c']);
       expect([for (final row in singleton.log) row[1]], ['B2', 'C']);
@@ -145,7 +187,12 @@ void main() {
     test('saveSchedule appends aligned entry and id', () async {
       await singleton.saveSchedule('Levodopa', '100mg', 'Everyday');
 
-      expect(singleton.schedule.single, ['Levodopa', '100mg', 'Everyday']);
+      final row = MedicationRow(singleton.schedule.single);
+      expect(
+        (row.name, row.details, row.days),
+        ('Levodopa', '100mg', 'Everyday'),
+      );
+      expect(row.startsAt, isNotNull);
       expect(singleton.scheduleIDs.single, isNotEmpty);
     });
 
@@ -157,12 +204,8 @@ void main() {
         doseTimes: '08:00,13:00,18:00',
       );
 
-      expect(singleton.schedule.single, [
-        'Levodopa',
-        '100mg',
-        'Everyday',
-        '08:00,13:00,18:00',
-      ]);
+      final saved = [...singleton.schedule.single];
+      expect(MedicationRow(saved).times, '08:00,13:00,18:00');
 
       final backup = await singleton.exportBackupJson();
       final id = singleton.scheduleIDs.single;
@@ -171,7 +214,7 @@ void main() {
       expect(await singleton.importBackupJson(backup), isTrue);
       // A restore also brings back what earlier tests left in the queue.
       final row = singleton.schedule[singleton.scheduleIDs.indexOf(id)];
-      expect(row, ['Levodopa', '100mg', 'Everyday', '08:00,13:00,18:00']);
+      expect(row, saved);
     });
 
     test('updateScheduleEntryById rewrites in place, stable id', () async {
@@ -187,7 +230,7 @@ void main() {
       );
 
       expect(updated, isTrue);
-      expect(singleton.schedule[1], [
+      expect(singleton.schedule[1].take(3), [
         'Amantadine',
         '100mg',
         'Every Monday, Friday',

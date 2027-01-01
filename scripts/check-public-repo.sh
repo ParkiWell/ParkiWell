@@ -12,7 +12,7 @@ if printf '%s\n' "$tracked_files" | grep -E '(^|/)\.env($|\.)' | grep -vE '(^|/)
   fail "a non-example environment file is tracked"
 fi
 
-if printf '%s\n' "$tracked_files" | grep -Eiq '(^|/)(google-services\.json|GoogleService-Info\.plist|firebase_options\.dart|key\.properties|.*\.(jks|keystore|p12|pem))$'; then
+if printf '%s\n' "$tracked_files" | grep -Eiq '(^|/)(google-services\.json|GoogleService-Info\.plist|firebase_options\.dart|key(\.txt)?|key\.properties|.*\.(jks|keystore|key|p8|p12|pem))$'; then
   fail "a credential or signing file is tracked"
 fi
 

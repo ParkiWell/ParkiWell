@@ -7,6 +7,11 @@ import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// The login of the demo account. It is passed in, because this repository is
+/// public.
+const _demoEmail = String.fromEnvironment('DEMO_EMAIL');
+const _demoPassword = String.fromEnvironment('DEMO_PASSWORD');
+
 /// Verifies the auth screen against the REAL cloud backend and captures
 /// screenshots of the provider buttons. Must be run with the backend
 /// configured or the social buttons will not render:
@@ -14,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///   flutter drive --driver=test_driver/screenshot_driver.dart \
 ///     --target=integration_test/auth_screens_test.dart \
 ///     --dart-define-from-file=.env.local \
+///     --dart-define=DEMO_EMAIL=... --dart-define=DEMO_PASSWORD=... \
 ///     -d "iPhone 17 Pro Max"
 Future<void> main() async {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -57,10 +63,13 @@ Future<void> main() async {
     await binding.takeScreenshot('auth-signin');
 
     // Live sign-in with the seeded demo account.
+    if (_demoEmail.isEmpty || _demoPassword.isEmpty) {
+      fail('Pass DEMO_EMAIL and DEMO_PASSWORD to run the live sign-in.');
+    }
     final fields = find.byType(TextField);
-    await tester.enterText(fields.at(0), 'jcscen+parkiwell-demo@gmail.com');
+    await tester.enterText(fields.at(0), _demoEmail);
     await tester.pump(const Duration(milliseconds: 200));
-    await tester.enterText(fields.at(1), 'ParkiWell-Demo-2026!');
+    await tester.enterText(fields.at(1), _demoPassword);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('Sign in'));
 

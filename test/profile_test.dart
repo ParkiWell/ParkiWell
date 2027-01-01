@@ -1,13 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parkiwell/Main/profile.dart';
-import 'package:parkiwell/Recovery/recovery_data.dart' show WeekProgress;
-import 'package:parkiwell/profile/profile_facts.dart';
 import 'package:parkiwell/services/care_focus.dart';
+import 'package:parkiwell/services/medication_reminder_service.dart';
+import 'package:parkiwell/settings/account_page.dart';
+import 'package:parkiwell/settings/account_snapshot.dart';
+import 'package:parkiwell/settings/backup_page.dart';
 import 'package:parkiwell/singleton.dart';
 import 'package:parkiwell/theme/app_theme.dart';
+import 'package:parkiwell/widgets/app_page.dart';
 import 'package:parkiwell/widgets/edit_profile_sheet.dart';
+import 'package:parkiwell/widgets/modern_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'account_snapshot_fixture.dart';
+import 'phone.dart';
+import 'real_font.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -18,35 +28,19 @@ void main() {
   });
   final singleton = Singleton();
 
-  void clearRecords() {
-    singleton.log.clear();
-    singleton.schedule.clear();
-    singleton.recoverySessions.clear();
-    singleton.medicationEvents.clear();
-  }
-
   setUp(() async {
-    clearRecords();
     singleton.name = 'Janet Rivera';
-    singleton.page = 4;
-    singleton.setTherapyGoals(weeklySpeech: 3, weeklyPhysical: 4);
+    singleton.page = AppTab.profile;
+    unawaited(singleton.setTherapyGoals(weeklySpeech: 3, weeklyPhysical: 4));
     await CareFocusStore.shared.clear();
   });
 
-  void addRecords() {
-    singleton.log.add(['08:00, 1 March 2026', 'Tremor', 'Mild']);
-    singleton.schedule.addAll([
-      ['Levodopa', '100 mg', 'Everyday'],
-      ['Rasagiline', '1 mg', 'Everyday'],
-      ['Amantadine', '100 mg', 'Everyday'],
-    ]);
-    singleton.recoverySessions.add(<String, dynamic>{
-      'id': 'one',
-      'type': Singleton.recoveryTypePhysical,
-      'video_id': singleton.exercises.keys.first,
-      'title': 'Seated Workout',
-      'completed_at': DateTime.now().toIso8601String(),
-    });
+  /// Some values come from the storage of the device, which needs real time.
+  Future<void> settle(WidgetTester tester) async {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pumpAndSettle();
   }
 
   Future<void> pump(
@@ -67,22 +61,19 @@ void main() {
           ).copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
-        routes: {
-          for (final route in [
-            '/logScreen',
-            '/editLogScreen',
-            '/scheduleScreen',
-            '/editScheduleScreen',
-          ])
-            route: (_) => Scaffold(body: Text(route)),
-        },
         home: home,
       ),
     );
-    await tester.pumpAndSettle();
+    await settle(tester);
   }
 
-  Widget profile() => const Scaffold(body: ProfileScreen());
+  Widget profile([AccountSnapshot? snapshot]) => Scaffold(
+    body: ProfileScreen(readAccount: () => snapshot ?? readAccountSnapshot()),
+  );
+
+  /// The value at the end of the row with this title.
+  String? valueOf(WidgetTester tester, String row) =>
+      tester.widget<GroupedRow>(find.widgetWithText(GroupedRow, row)).value;
 
   Widget sheetHost() => Scaffold(
     body: Builder(
@@ -93,122 +84,269 @@ void main() {
     ),
   );
 
-  test('the first record dates the page only once it is a month old', () {
-    addRecords();
-    final facts = ProfileFacts.of(singleton);
-    expect(
-      facts.firstRecordLine(DateTime(2026, 12, 28)),
-      'First record: March 2026',
-    );
-    expect(facts.firstRecordLine(DateTime(2026, 3, 20)), isNull);
-    expect(facts.medicationLine, 'Levodopa, Rasagiline, and 1 more');
-  });
-
-  test('record lines name the day and each medication once', () {
-    final now = DateTime(2026, 12, 28, 12);
-    ProfileFacts facts(List<String> medications, DateTime? last) =>
-        ProfileFacts(
-          week: const WeekProgress(
-            movementDone: 0,
-            movementGoal: 0,
-            speechDone: 0,
-            speechGoal: 0,
-          ),
-          symptoms: 0,
-          lastSymptom: last,
-          medications: medications,
-          sessions: 0,
-          lastSession: last,
-          firstRecord: last,
-        );
-
-    final today = facts(['Levodopa', 'Levodopa'], now);
-    expect(today.medicationLine, 'Levodopa');
-    expect(today.lastSessionLine(now), 'Last session: Today');
-    final earlier = facts(['A', 'B'], DateTime(2026, 12, 20));
-    expect(earlier.medicationLine, 'A and B');
-    expect(earlier.lastSymptomLine(now), 'Last entry: December 20');
-    expect(facts([], null).lastSessionLine(now), isNull);
-  });
-
-  testWidgets('records open the screen that holds them', (tester) async {
-    addRecords();
+  testWidgets('shows the present value of every preference', (tester) async {
+    await CareFocusStore.shared.save({
+      CareFocus.speech,
+      CareFocus.medications,
+    }, first: CareFocus.speech);
     await pump(tester, profile());
+
     expect(find.text('Janet Rivera'), findsOneWidget);
-    expect(
-      find.text(
-        'Movement: 1 of 4 sessions completed\n'
-        'Speech: 0 of 3 sessions completed',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Community posts'), findsNothing);
-
-    await tester.tap(find.text('Symptoms'));
-    await tester.pumpAndSettle();
-    expect(find.text('/logScreen'), findsOneWidget);
-    Navigator.of(tester.element(find.text('/logScreen'))).pop();
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Practice'));
-    await tester.pumpAndSettle();
-    expect(singleton.page, 2);
+    expect(find.text('Speech first, then medications'), findsOneWidget);
+    expect(find.text('Movement: 4 per week\nSpeech: 3 per week'), findsOne);
+    expect(valueOf(tester, 'Medication reminders'), 'Off');
+    expect(valueOf(tester, 'Appearance'), 'Same as device');
+    expect(valueOf(tester, 'Motion Coach'), 'Spoken feedback on');
+    expect(valueOf(tester, 'Backup and data'), 'Only on this device');
+    // Health and Practice hold the records.
+    expect(find.text('Health records'), findsNothing);
   });
 
-  testWidgets('a new person sees first steps and no empty counts', (
+  test('a goal of zero is no goal', () {
+    expect(describeGoals(movement: 0, speech: 0), 'No goals set');
+    expect(
+      describeGoals(movement: 0, speech: 2),
+      'Movement: no goal\nSpeech: 2 per week',
+    );
+  });
+
+  testWidgets('a guest reads who has the records and can keep a copy', (
     tester,
   ) async {
-    singleton.name = 'ParkiWell Member';
-    await pump(tester, profile());
-    expect(find.text('Set up your profile'), findsOneWidget);
-    expect(find.text('ParkiWell Member'), findsNothing);
-    expect(find.text('0'), findsNothing);
+    await loadAppFont();
+    singleton.schedule.add(['Levodopa', '', 'Everyday', '08:00']);
+    addTearDown(singleton.schedule.clear);
+    await pump(tester, profile(account(isGuest: true, signedIn: false)));
+    expect(find.text('Stored only on this device'), findsOneWidget);
+    expect(find.text("Your records aren't backed up online."), findsOneWidget);
+    // Profile has no main task, so nothing there is filled.
+    expect(find.byType(ModernButton), findsNothing);
+    expect(find.text('Create an account'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
+    // The settings below stay in the first view.
+    expect(
+      tester.getBottomLeft(find.text('Create an account')).dy -
+          tester.getTopLeft(find.text('Stored only on this device')).dy,
+      lessThan(130),
+    );
+    for (final row in ['Account', 'Community privacy', 'Sign out']) {
+      expect(find.text(row), findsNothing);
+    }
 
-    await tester.tap(find.text('Log your first symptom'));
+    await tester.ensureVisible(find.text('Backup and data'));
     await tester.pumpAndSettle();
-    expect(find.text('/editLogScreen'), findsOneWidget);
+    await tester.tap(find.text('Backup and data'));
+    await tester.pumpAndSettle();
+    expect(find.text('Export a backup file'), findsOneWidget);
   });
 
-  testWidgets('focus choices save on each tap', (tester) async {
+  testWidgets('a guest without records is offered no empty file', (
+    tester,
+  ) async {
+    await pump(tester, profile(account(isGuest: true, signedIn: false)));
+    expect(find.text('Export a backup file'), findsNothing);
+    expect(find.text('Create an account'), findsOneWidget);
+  });
+
+  testWidgets('erasing everything is the last thing, in a group of its own', (
+    tester,
+  ) async {
+    await pump(tester, profile(account(isGuest: true, signedIn: false)));
+    final erase = find.widgetWithText(GroupedSection, 'Erase all data');
+    expect(
+      find.descendant(of: erase, matching: find.byType(GroupedRow)),
+      findsOneWidget,
+    );
+    for (final row in find.byType(GroupedRow).evaluate()) {
+      expect(
+        (row.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
+        lessThanOrEqualTo(tester.getTopLeft(erase).dy),
+      );
+    }
+  });
+
+  testWidgets('a build without accounts offers none', (tester) async {
+    await pump(
+      tester,
+      profile(
+        account(isGuest: true, signedIn: false, accountsAvailable: false),
+      ),
+    );
+    expect(find.text('Stored only on this device'), findsOneWidget);
+    expect(find.text('Create an account'), findsNothing);
+    expect(find.text('Sign in'), findsNothing);
+    expect(find.text('Erase all data'), findsOneWidget);
+  });
+
+  testWidgets('a member finds sign-out and deletion one level away', (
+    tester,
+  ) async {
+    await pump(tester, profile(account(lastBackup: DateTime.now())));
+    expect(find.text('janet@example.com'), findsOneWidget);
+    expect(valueOf(tester, 'Backup and data'), 'Backed up');
+    expect(valueOf(tester, 'Community privacy'), 'Alias');
+    for (final action in ['Sign out', 'Delete account', 'Erase all data']) {
+      expect(find.text(action), findsNothing);
+    }
+
+    expect(valueOf(tester, 'Account'), 'Signed in');
+    await tester.ensureVisible(find.text('Account'));
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountPage), findsOneWidget);
+    expect(find.text('Sign out'), findsOneWidget);
+    expect(find.text('Delete account'), findsOneWidget);
+  });
+
+  testWidgets('a problem with the backup comes before the preferences', (
+    tester,
+  ) async {
+    for (final (snapshot, title, value) in [
+      (account(refused: 2), 'Backup incomplete', 'Incomplete'),
+      (account(signedIn: false), "You're signed out", 'Signed out'),
+      (
+        account(isGuest: true, saveFailed: true),
+        "Changes can't be saved",
+        'Not saved',
+      ),
+    ]) {
+      await pump(tester, profile(snapshot));
+      expect(
+        tester.getTopLeft(find.text(title)).dy,
+        lessThan(tester.getTopLeft(find.text('Home screen and goals')).dy),
+      );
+      expect(valueOf(tester, 'Backup and data'), value);
+      await tester.tap(find.text('View options'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BackupPage), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('every row opens a page that exists', (tester) async {
+    for (final (snapshot, rows) in [
+      (
+        account(),
+        [
+          'Home screen',
+          'Medication reminders',
+          'Appearance',
+          'Motion Coach',
+          'Community privacy',
+          'Backup and data',
+          'Health summary',
+          'Help and about',
+          'Account',
+        ],
+      ),
+      (account(isGuest: true), ['Erase all data', 'Create an account']),
+    ]) {
+      for (final row in rows) {
+        await pump(tester, profile(snapshot));
+        await tester.ensureVisible(find.text(row));
+        await tester.tap(find.text(row));
+        await tester.pumpAndSettle();
+        expect(find.byType(ProfileScreen), findsNothing, reason: row);
+        expect(tester.takeException(), isNull, reason: row);
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('a new person is asked for their name', (tester) async {
+    singleton.name = 'ParkiWell Member';
     await pump(tester, profile());
-    await tester.tap(find.text('Health priorities'));
+    expect(find.text('ParkiWell Member'), findsNothing);
+    await tester.tap(find.text('Add your name'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Speech exercises'));
+    // The keyboard is open for the name at once.
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
+  });
+
+  testWidgets('a changed order of Home shows at once', (tester) async {
+    await pump(tester, profile());
+    expect(find.text('Standard order'), findsOneWidget);
+    await tester.tap(find.text('Home screen'));
     await tester.pumpAndSettle();
-    expect(CareFocusStore.shared.selected, {CareFocus.speech});
+    await tester.tap(find.text('Speech'));
+    await tester.pumpAndSettle();
+    expect(CareFocusStore.shared.first, CareFocus.speech);
 
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    expect(find.text('Speech exercises'), findsOneWidget);
+    expect(find.text('Speech first'), findsOneWidget);
+    expect(
+      find.text('Speech will appear near the top of Home.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('goals change from the profile', (tester) async {
-    addRecords();
     await pump(tester, profile());
     await tester.tap(find.text('Weekly goals'));
     await tester.pumpAndSettle();
     expect(find.text('Save goals'), findsOneWidget);
   });
 
-  testWidgets('having no weekly goal is a plain fact', (tester) async {
-    // The setter also starts a save, which outlives the test.
-    singleton.weeklySpeechExerciseGoal = 0;
-    singleton.weeklyPhysicalExerciseGoal = 0;
-    await pump(tester, profile());
-    expect(find.text('No weekly goals set'), findsOneWidget);
+  testWidgets('reminders that were turned on elsewhere show here', (
+    tester,
+  ) async {
+    // The tab bar pauses the tabs that are out of sight.
+    final isShown = ValueNotifier(false);
+    addTearDown(isShown.dispose);
+    await pump(
+      tester,
+      ValueListenableBuilder(
+        valueListenable: isShown,
+        builder: (context, shown, child) =>
+            TickerMode(enabled: shown, child: child!),
+        child: profile(),
+      ),
+    );
+    final reminders = MedicationReminderService();
+    await reminders.setRemindersEnabled(true);
+    addTearDown(() => reminders.setRemindersEnabled(false));
+    expect(valueOf(tester, 'Medication reminders'), 'Off');
+
+    isShown.value = true;
+    await tester.pump();
+    await settle(tester);
+    expect(valueOf(tester, 'Medication reminders'), 'On');
+
+    // The rest is known after the reminders were set on this device.
+    addTearDown(() => reminders.status.value = null);
+    const reminder = (
+      names: ['Levodopa'],
+      weekday: null,
+      time: TimeOfDay(hour: 8, minute: 0),
+    );
+    for (final (status, value) in const [
+      (ReminderStatus(planned: 1, notSet: [reminder]), 'Some missing'),
+      (ReminderStatus(planned: 1, isBlocked: true), 'Notifications off'),
+      (ReminderStatus(planned: 1), 'On'),
+    ]) {
+      reminders.status.value = status;
+      await settle(tester);
+      expect(valueOf(tester, 'Medication reminders'), value);
+    }
   });
 
   testWidgets('meets tap target and contrast guidelines', (tester) async {
-    addRecords();
     final handle = tester.ensureSemantics();
-    await pump(tester, profile());
-    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    for (final snapshot in [account(isGuest: true), account(refused: 1)]) {
+      await pump(tester, profile(snapshot));
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      await tester.pumpWidget(const SizedBox());
+    }
     handle.dispose();
   });
 
   testWidgets('fits a small phone with double-size text', (tester) async {
-    addRecords();
     singleton.name = 'Alexandra Montgomery-Fitzgerald';
     await pump(tester, profile(), size: const Size(320, 640), textScale: 2);
     expect(tester.takeException(), isNull);
@@ -237,6 +375,26 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(singleton.name, 'Jan');
+    expect(find.text('Edit profile'), findsNothing);
+  });
+
+  testWidgets('a guest can remove an address that is still stored', (
+    tester,
+  ) async {
+    singleton.email = 'jan@example.com';
+    await pump(tester, sheetHost());
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Contact email'), findsOneWidget);
+    expect(find.textContaining('you sign in with'), findsNothing);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'jan@example.com'),
+      '',
+    );
+    await tapAndSettle(tester, find.text('Save changes'));
+    await waitUntil(tester, () => singleton.email == '[Email]');
+    await tester.pumpAndSettle();
     expect(find.text('Edit profile'), findsNothing);
   });
 

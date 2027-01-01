@@ -1,20 +1,53 @@
 import 'package:flutter/material.dart';
 
-import '../Manage/day_words.dart' show joinWords, shortDayLabel;
 import '../services/today_plan.dart';
-import '../utils/log_timestamp.dart' show logMonthNames;
-import 'home_clock.dart';
+import '../utils/date_words.dart';
+import '../utils/words.dart';
+import '../widgets/adaptive_layout.dart';
+import 'dose_recorder.dart';
+
+/// The name of a [PlannedDose.isUnscheduled].
+const String unscheduledDose = 'Unscheduled dose';
 
 /// When a dose is planned: "Scheduled for 8:00 AM". A null [slot] belongs to
-/// a medication without set times.
-String scheduledLabel(BuildContext context, DateTime? slot, DateTime now) {
-  if (slot == null) return 'Any time today';
-  final time = 'Scheduled for ${clockTime(context, slot)}';
-  if (DateUtils.isSameDay(slot, now)) return time;
-  final yesterday = DateTime(now.year, now.month, now.day - 1);
-  return DateUtils.isSameDay(slot, yesterday)
-      ? '$time yesterday'
-      : '$time on ${shortDayLabel(slot, now)}';
+/// a medication without set times: "Any time today", or "Any time on Monday,
+/// December 28" for an earlier [day].
+String scheduledLabel(
+  BuildContext context,
+  DateTime? slot,
+  DateTime now, {
+  DateTime? day,
+}) => slot == null
+    ? 'Any time ${_dayInSentence(day ?? now, now)}'
+    : 'Scheduled for ${_slotTime(context, slot, now)}';
+
+/// "today", "yesterday", or "on Monday, December 28".
+String _dayInSentence(DateTime day, DateTime now) =>
+    daysFrom(now, day).abs() < 2
+    ? relativeDay(day, now)
+    : 'on ${dayLabel(day, now)}';
+
+/// [scheduledLabel] for the card and the sheet that ask about a dose. In the
+/// small card and with large text it is the time alone, which leaves room for the
+/// button below it.
+String doseTiming(
+  BuildContext context,
+  DateTime? slot,
+  DateTime now, {
+  DateTime? day,
+  bool isShort = false,
+}) => slot != null && (isShort || usesLargeText(context))
+    ? _slotTime(context, slot, now)
+    : scheduledLabel(context, slot, now, day: day);
+
+/// "8:00 AM", with the day when it is not today.
+String _slotTime(BuildContext context, DateTime slot, DateTime now) {
+  final time = clockTime(context, slot);
+  return switch (daysFrom(now, slot)) {
+    0 => time,
+    -1 => '$time yesterday',
+    _ => '$time on ${shortDayLabel(slot, now)}',
+  };
 }
 
 /// What a record says: "Taken at 9:15 AM" or "Skipped". The date is added when
@@ -26,30 +59,75 @@ String recordLabel(BuildContext context, DoseRecord record, DateTime now) {
   final time = 'Taken at ${clockTime(context, at)}';
   return DateUtils.isSameDay(at, record.scheduledAt)
       ? time
-      : '$time on ${dateWords(at, now)}';
+      : '$time on ${shortDate(at, now)}';
 }
 
-/// "Dec 26" inside a sentence, with the year when it is not this one.
-String dateWords(DateTime day, DateTime now) {
-  final date = '${logMonthNames[day.month - 1].substring(0, 3)} ${day.day}';
-  return day.year == now.year ? date : '$date, ${day.year}';
+/// "Mark as taken" for a screen reader, on a page with several such buttons.
+String markAsTakenFor(BuildContext context, String name, DateTime? slot) =>
+    'Mark $name, '
+    '${slot == null ? 'any time today' : clockTime(context, slot)}, as taken';
+
+/// What an answer recorded, without the names: "Taken at 8:02 AM" or "Marked as
+/// skipped".
+String receiptTitle(BuildContext context, DoseReceipt receipt) {
+  final time = receipt.takenAt;
+  return switch (receipt.mark) {
+    DoseMark.open => 'Dose record removed',
+    DoseMark.skipped => 'Marked as skipped',
+    DoseMark.taken when time == null => 'Marked as taken',
+    DoseMark.taken =>
+      'Taken at ${clockTime(context, time!)}'
+          '${DateUtils.isSameDay(time, receipt.at) ? '' : ' on ${shortDate(time, receipt.at)}'}',
+  };
 }
 
-/// What the app knows about a dose. An open dose is "Not recorded", because
-/// the app cannot tell whether it was taken.
+/// "Next dose tomorrow at 8:00 AM", or "Next dose on Friday at 8:00 AM".
+String laterDoseLabel(BuildContext context, LaterDose dose, DateTime now) =>
+    'Next dose ${laterDoseTime(context, dose, now)}';
+
+/// "tomorrow at 8:00 AM", or "on Friday" for a dose without a set time.
+String laterDoseTime(BuildContext context, LaterDose dose, DateTime now) {
+  final day = switch (daysFrom(now, dose.at)) {
+    1 => 'tomorrow',
+    // A week ahead, the name of the day alone could also mean today.
+    7 => 'on ${dayLabel(dose.at, now)}',
+    _ => 'on ${weekdayNames[dose.at.weekday - 1]}',
+  };
+  return dose.hasTime ? '$day at ${clockTime(context, dose.at)}' : day;
+}
+
+/// "1 of 2 doses recorded". On the day that a medication was added, the app does
+/// not ask for the times that had passed, so a total would look too small there.
+String? recordedOfDay(int recorded, int total, {required bool isPartial}) =>
+    !isPartial
+    ? '$recorded of ${counted(total, 'dose')} recorded'
+    : recorded == 0
+    ? null
+    : '${counted(recorded, 'dose')} recorded';
+
+/// Stands where every listed dose has a record. [isPartial] is for a day with a
+/// dose that the app does not list, see `TodayPlan.unlisted`.
+String completeDayLabel({required bool isPartial}) => isPartial
+    ? 'Nothing more to record today'
+    : "All of today's doses are recorded";
+
+/// What the app knows about a dose. One of today that is still open is "Not
+/// recorded yet", and an earlier one "Not recorded", because the app cannot tell
+/// whether it was taken.
 String doseStatus(BuildContext context, PlannedDose dose, DateTime now) {
   if (dose.record case final record?) return recordLabel(context, record, now);
   return switch (dose.phaseAt(now)) {
     DosePhase.due || DosePhase.later => 'Scheduled',
-    _ => 'Not recorded',
+    _ when dose.day != null && !DateUtils.isSameDay(dose.day, now) =>
+      'Not recorded',
+    _ => 'Not recorded yet',
   };
 }
 
 /// The recorded outcomes of a day: "4 doses taken, 1 skipped".
 String doseCounts({required int taken, required int skipped}) {
-  String doses(int count) => count == 1 ? '1 dose' : '$count doses';
-  if (taken == 0) return '${doses(skipped)} skipped';
-  final text = '${doses(taken)} taken';
+  if (taken == 0) return '${counted(skipped, 'dose')} skipped';
+  final text = '${counted(taken, 'dose')} taken';
   return skipped == 0 ? text : '$text, $skipped skipped';
 }
 

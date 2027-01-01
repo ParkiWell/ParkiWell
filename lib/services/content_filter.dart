@@ -124,9 +124,9 @@ class ContentModerationService {
 
   // Crisis resources to show when concerning content is detected
   static const String crisisMessage =
-      'You are not alone. If you are thinking about suicide or self-harm, '
-      'help is available right now: contact your local emergency number or '
-      'a suicide prevention helpline (in the US, call or text 988).';
+      "You're not alone. If you're thinking about suicide or hurting yourself, "
+      'help is available right now. In the US, call or text 988. Anywhere '
+      'else, call your local emergency number.';
 
   ContentModerationService._internal() {
     // Initialize with the default LDNOOBW word list only. Crisis terms are
@@ -425,7 +425,7 @@ class ContentModerationService {
   String _getHumanReadableReason(ModerationViolation violation) {
     switch (violation.type) {
       case ViolationType.profanity:
-        return 'This text contains language that violates the community guidelines. '
+        return "This text contains language that isn't allowed in the community. "
             'Edit it and try again.';
       case ViolationType.spam:
         return 'This text looks like spam. Edit it and try again.';
@@ -438,8 +438,8 @@ class ContentModerationService {
       case ViolationType.tooShort:
         return 'This text is too short. Add more detail.';
       case ViolationType.tooLong:
-        return 'This text exceeds the maximum length of $maxContentLength '
-            'characters. Shorten it and try again.';
+        return 'This is longer than the limit of $maxContentLength characters. '
+            'Shorten it and try again.';
       case ViolationType.emptyContent:
         return 'Enter some text first.';
       case ViolationType.linkSpam:

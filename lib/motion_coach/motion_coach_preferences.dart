@@ -3,7 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../legal/legal_acceptance.dart';
 
-/// User preferences for how live coaching is delivered.
+/// User preferences for how live coaching is delivered, and whether the person
+/// has met Motion Coach.
 ///
 /// Spoken cues and haptic taps are delivery channels, not measurements, so
 /// they are the person's choice: some find speech during exercise
@@ -17,6 +18,14 @@ class MotionCoachPreferences extends ChangeNotifier {
   static const String hapticsKey = 'parkiwell_motion_coach_haptics_enabled_v1';
   static const String syncResultsKey = 'parkiwell_motion_coach_sync_enabled_v1';
   static const String aiSummaryKey = 'parkiwell_motion_coach_ai_summary_v1';
+  static const String autoStartKey = 'parkiwell_motion_coach_auto_start_v1';
+  static const String autoStartOfferedKey =
+      'parkiwell_motion_coach_auto_start_offered_v1';
+  static const String introducedKey = 'parkiwell_motion_coach_introduced_v1';
+
+  /// An earlier version stored this once it had explained the live page, which
+  /// counts as an introduction.
+  static const String _practicedKey = 'parkiwell_motion_coach_practice_v1';
 
   /// Process-wide instance so every screen observes the same toggles.
   static final MotionCoachPreferences shared = MotionCoachPreferences();
@@ -26,11 +35,26 @@ class MotionCoachPreferences extends ChangeNotifier {
   bool _hapticsEnabled = true;
   bool _syncResultsEnabled = true;
   bool _aiSummaryEnabled = false;
+  bool _startsAutomatically = false;
+  bool _wasAutoStartOffered = false;
+  bool _isIntroduced = false;
   bool _loaded = false;
 
   bool get isLoaded => _loaded;
   bool get speechEnabled => _speechEnabled;
   bool get hapticsEnabled => _hapticsEnabled;
+
+  /// Whether an exercise starts ten seconds after the person is in position,
+  /// for someone who can neither raise a hand nor reach the phone. Off by
+  /// default, because nothing should start by itself.
+  bool get startsAutomatically => _startsAutomatically;
+
+  /// Whether a session has offered [startsAutomatically] before.
+  bool get wasAutoStartOffered => _wasAutoStartOffered;
+
+  /// Whether the person has said if they want to see how Motion Coach works,
+  /// on its front page or before their first exercise with the camera.
+  bool get isIntroduced => _isIntroduced;
 
   /// Whether derived session results (scores and repetition counts, never
   /// video or pose data) are backed up to the signed-in account.
@@ -49,6 +73,12 @@ class MotionCoachPreferences extends ChangeNotifier {
     _hapticsEnabled = preferences.getBool(hapticsKey) ?? true;
     _syncResultsEnabled = preferences.getBool(syncResultsKey) ?? true;
     _aiSummaryEnabled = preferences.getBool(aiSummaryKey) ?? false;
+    _startsAutomatically = preferences.getBool(autoStartKey) ?? false;
+    _wasAutoStartOffered = preferences.getBool(autoStartOfferedKey) ?? false;
+    _isIntroduced =
+        preferences.getBool(introducedKey) ??
+        preferences.getBool(_practicedKey) ??
+        false;
     _loaded = true;
     notifyListeners();
   }
@@ -67,6 +97,29 @@ class MotionCoachPreferences extends ChangeNotifier {
     notifyListeners();
     final SharedPreferences preferences = await _resolve();
     await preferences.setBool(hapticsKey, enabled);
+  }
+
+  Future<void> setStartsAutomatically(bool enabled) async {
+    if (_startsAutomatically == enabled) return;
+    _startsAutomatically = enabled;
+    notifyListeners();
+    final SharedPreferences preferences = await _resolve();
+    await preferences.setBool(autoStartKey, enabled);
+  }
+
+  Future<void> setAutoStartOffered() async {
+    if (_wasAutoStartOffered) return;
+    _wasAutoStartOffered = true;
+    final SharedPreferences preferences = await _resolve();
+    await preferences.setBool(autoStartOfferedKey, true);
+  }
+
+  Future<void> setIntroduced() async {
+    if (_isIntroduced) return;
+    _isIntroduced = true;
+    notifyListeners();
+    final SharedPreferences preferences = await _resolve();
+    await preferences.setBool(introducedKey, true);
   }
 
   Future<void> setSyncResultsEnabled(bool enabled) async {
