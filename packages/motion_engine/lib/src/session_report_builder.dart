@@ -95,8 +95,8 @@ String oneSideNote(
   bool sawOther = true,
 }) {
   final String other = side == 'left' ? 'right' : 'left';
-  return 'Counted with your $side $limb. '
-      '${sawOther ? 'Your $other $limb stayed close to its starting position.' : "The camera couldn't see your $other $limb well enough."}';
+  return "This repetition was counted based on your $side $limb's movement. "
+      '${sawOther ? 'Your $other $limb remained near its starting position.' : "The camera couldn't see your $other $limb clearly enough."}';
 }
 
 /// How far the left side moved compared with the right one, such as "Both arms
@@ -123,9 +123,9 @@ String sidesSentence(
         '${isDirection ? 'sides' : wording.limbs}.';
   }
   if (ratio < idleSideRatio && !isDirection) {
-    return 'In this session, your $larger ${wording.limb} did the movement, '
-        'and your $smaller ${wording.limb} stayed close to its starting '
-        'position.';
+    return 'In this session, your $larger ${wording.limb} performed most of '
+        'the movement, while your $smaller ${wording.limb} remained near its '
+        'starting position.';
   }
   final String share = ratio < 0.4
       ? 'less than half as far'
@@ -527,9 +527,9 @@ final class _ReportBuilder {
     if (reps.length >= 3) {
       prose.add(
         low == high
-            ? 'It was the same in every repetition.'
-            : 'Individual repetitions covered between '
-                '${prose.number('smallest_percent', low)}% and '
+            ? 'Your range was the same in every repetition.'
+            : 'Individual repetitions ranged from '
+                '${prose.number('smallest_percent', low)}% to '
                 '${prose.number('largest_percent', high)}% of the '
                 'demonstrated range.',
       );
@@ -629,7 +629,7 @@ final class _ReportBuilder {
         hesitation! <= 0.05
             ? 'You moved smoothly without noticeable pauses.'
             : '${reps.length == 1 ? 'Your' : 'In a typical repetition, your'} '
-                'movement nearly stopped or changed direction for about '
+                'movement paused or changed direction for about '
                 '${prose.percent('paused_percent', hesitation!)} of the time.',
       );
 
@@ -649,11 +649,18 @@ final class _ReportBuilder {
     return prose.section(ReportSectionKind.sides, 'Left and right sides');
   }
 
-  void _describeOneDirection(_Prose prose) => prose.add(
-        'All ${prose.number('repetitions', reps.length)} repetitions were on '
-        'your ${reps.first.side} side. This exercise alternates between both '
-        'sides.',
-      );
+  void _describeOneDirection(_Prose prose) {
+    final String all =
+        'all ${prose.number('repetitions', reps.length)} repetitions';
+    final String side = reps.first.side;
+    prose.add(
+      wording.limb == 'side'
+          ? 'You moved to the $side in $all, but this exercise alternates '
+              'between both sides.'
+          : 'You performed $all with your $side ${wording.limb}, but this '
+              'exercise alternates between both ${wording.limbs}.',
+    );
+  }
 
   /// The degrees are only in the evidence, because a comparison of the sides
   /// says more than two angles.
@@ -746,29 +753,30 @@ final class _ReportBuilder {
     final String where = form.repetitions == reps.length
         ? reps.length == 1
             ? ''
-            : ' in every repetition'
-        : ' in ${prose.number('${form.issue.code}_repetitions', form.repetitions)} '
-            'of ${prose.number('repetitions', reps.length)} repetitions';
+            : 'In every repetition, '
+        : 'In ${prose.number('${form.issue.code}_repetitions', form.repetitions)} '
+            'of ${prose.number('repetitions', reps.length)} repetitions, ';
+    void add(String sentence) =>
+        prose.add(where.isEmpty ? _capitalized(sentence) : '$where$sentence');
     switch (form.issue) {
       case FormIssue.sideLean:
-        prose.add(
-          'You leaned '
-          '${form.side == 'both' ? 'to the side' : 'to your ${form.side}'} by '
-          'about ${prose.number('side_lean_deg', form.observedDeg)} '
-          'degrees$where.',
+        add(
+          'you leaned about '
+          '${prose.number('side_lean_deg', form.observedDeg)} degrees '
+          '${form.side == 'both' ? 'to the side' : 'to your ${form.side}'}.',
         );
       case FormIssue.bentElbow:
-        prose.add(
-          '${form.side == 'both' ? 'Your elbows were' : 'Your ${form.side} elbow was'} '
+        add(
+          '${form.side == 'both' ? 'your elbows were' : 'your ${form.side} elbow was'} '
           'about '
           '${prose.number('elbow_difference_deg', (form.expectedDeg - form.observedDeg).abs())} '
-          'degrees more bent than in the demonstration$where.',
+          'degrees more bent than in the demonstration.',
         );
       case FormIssue.bentKnee:
-        prose.add(
-          '${form.side == 'both' ? 'Your knee' : 'Your ${form.side} knee'} '
+        add(
+          '${form.side == 'both' ? 'your knee' : 'your ${form.side} knee'} '
           'bent by about ${prose.number('knee_bend_deg', form.observedDeg)} '
-          'degrees as you lifted the leg$where.',
+          'degrees as you lifted your leg.',
         );
     }
   }
@@ -880,7 +888,7 @@ final class _ReportBuilder {
         'switch_sides',
         'Left and right sides',
         _describeOneDirection,
-        'Next time, try switching sides after every repetition.',
+        'Next time, try switching ${wording.limbs} after every repetition.',
       );
     }
     if (tempo < _quickTempo) {
@@ -1011,7 +1019,7 @@ final class _ReportBuilder {
     }
     prose.add(
       comparison.reference.isMeasured
-          ? "From the front, the camera can't judge how far you lean forward "
+          ? "From the front, the camera can't measure how far you lean forward "
               'or backward.'
           : 'The angles and timing in this demonstration are estimates, so '
               'the comparisons are approximate.',
@@ -1123,7 +1131,7 @@ final class _ReportBuilder {
       return 'You leaned to the side.';
     }
     if (score.rangeScore < correctionThreshold) {
-      return 'Smaller range than the demonstration.';
+      return 'Smaller range than in the demonstration.';
     }
     if (rep.tempoRatio < _quickTempo) {
       return 'Faster than the demonstration.';
@@ -1143,7 +1151,7 @@ final class _ReportBuilder {
       return 'The movement paused partway through.';
     }
     if (rep.rangeRatio > _largerRange) {
-      return 'Larger range than the demonstration.';
+      return 'Larger range than in the demonstration.';
     }
     if (rep.tempoRatio > _slowTempo) {
       return 'Slower than the demonstration.';
@@ -1151,8 +1159,8 @@ final class _ReportBuilder {
     return rep.rangeRatio >= _fullRange
         ? 'Similar range and pace to the demonstration.'
         : rep.rangeRatio >= _shortRange
-            ? 'Slightly smaller range than the demonstration.'
-            : 'Smaller range than the demonstration.';
+            ? 'Slightly smaller range than in the demonstration.'
+            : 'Smaller range than in the demonstration.';
   }
 }
 

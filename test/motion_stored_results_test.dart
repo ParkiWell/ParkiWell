@@ -282,7 +282,10 @@ void main() {
       await tester.tap(inChart('3'));
       await tester.pumpAndSettle();
       expect(
-        inChart("Counted. The camera couldn't see your left hand clearly."),
+        inChart(
+          "This repetition was counted, but the camera couldn't see your left "
+          'hand clearly enough to measure it.',
+        ),
         findsOneWidget,
       );
     });

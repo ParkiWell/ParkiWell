@@ -352,7 +352,7 @@ class _MotionExercisePageState extends State<MotionExercisePage> {
       AppIcons.sides,
       switch (_exercise.engineSpec.laterality) {
         ExerciseLaterality.bilateralSync =>
-          'How similar your left and right sides are',
+          'How evenly you move both sides of your body',
         ExerciseLaterality.alternating =>
           'Whether you switch sides with each repetition',
         ExerciseLaterality.none =>

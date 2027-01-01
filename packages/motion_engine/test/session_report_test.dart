@@ -360,21 +360,21 @@ void main() {
     expect(report.suggestion?.code, isNot('start_position'));
     expect(
       sidesSentence(armRaise, leftDeg: 76, rightDeg: 3),
-      'In this session, your left arm did the movement, and your right arm '
-      'stayed close to its starting position.',
+      'In this session, your left arm performed most of the movement, while your '
+      'right arm remained near its starting position.',
     );
     for (final ReportRepetition rep in report.repetitions) {
       expect(rep.side, 'left');
       expect(
         rep.note,
-        'Counted with your left arm. Your right arm stayed close to its '
-        'starting position.',
+        "This repetition was counted based on your left arm's movement. Your "
+        'right arm remained near its starting position.',
       );
     }
     expect(
       oneSideNote('right', limb: 'leg', sawOther: false),
-      "Counted with your right leg. The camera couldn't see your left leg well "
-      'enough.',
+      "This repetition was counted based on your right leg's movement. The "
+      "camera couldn't see your left leg clearly enough.",
     );
   });
 
@@ -512,7 +512,7 @@ void main() {
         ).plainText;
     expect(form(0), contains("didn't lean noticeably"));
     expect(form(2), isNot(contains("didn't lean")));
-    expect(form(3), contains('leaned to'));
+    expect(form(3), contains(RegExp(r'you leaned about \d+ degrees to')));
   });
 
   test('different results are described differently', () {
@@ -699,8 +699,8 @@ void main() {
   test('a repetition with one side says which one stayed still', () {
     expect(
       oneSideNote('right', limb: 'arm'),
-      'Counted with your right arm. Your left arm stayed close to its starting '
-      'position.',
+      "This repetition was counted based on your right arm's movement. Your left "
+      'arm remained near its starting position.',
     );
   });
 
@@ -723,7 +723,8 @@ void main() {
     expect(report.score, whole.score);
     expect(
       SessionReport.fromJson(report.toJson()).uncompared.single.note,
-      "Counted. The camera couldn't see both hands clearly.",
+      "This repetition was counted, but the camera couldn't see both hands "
+      'clearly enough to measure it.',
     );
   });
 
@@ -732,11 +733,11 @@ void main() {
       for (final (String stored, String shown) in const <(String, String)>[
         (
           'Smaller range than the reference.',
-          'Smaller range than the demonstration.'
+          'Smaller range than in the demonstration.'
         ),
         (
           'Slightly smaller range than the reference.',
-          'Slightly smaller range than the demonstration.'
+          'Slightly smaller range than in the demonstration.'
         ),
         (
           'Range and pace similar to the reference.',
