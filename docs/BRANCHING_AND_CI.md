@@ -60,4 +60,10 @@ backend settings below.
 - Variable `SUPABASE_AUTH_REDIRECT_URL`, when it differs from
   `com.parkiwell.app://login-callback/`.
 
-`production` also needs the signing secrets that are listed in `docs/SETUP.md`.
+`production` also needs these secrets for signing. The workflow fails without
+them.
+
+| Platform | Secrets |
+|---|---|
+| Android | `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` |
+| iOS | `APPLE_CERTIFICATE_BASE64`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_PROVISIONING_PROFILE_BASE64`, `APPLE_PROVISIONING_PROFILE_NAME`, `APPLE_TEAM_ID`, `KEYCHAIN_PASSWORD` |
